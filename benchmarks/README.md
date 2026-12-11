@@ -24,7 +24,7 @@ Model: Qwen3.8-Flash-Next-GSQ-RCO-IQ3_S. Each setting used one warm-up and three
 
 ## Native HGGC port: core contribution and verification
 
-The independent source build and native host execution verified actual text and vision inference, graph execution, KV resizing, P2P and two-card splitting, batching, MTP, and quantized fixtures. Synthetic fixtures verify the tested paths, not every full pretrained model.
+The independent source build and native host execution verified actual text and vision inference, graph execution, KV resizing, two-card splitting, batching, MTP, and quantized fixtures. Synthetic fixtures verify the tested paths, not every full pretrained model.
 
 130 available upstream test paths have been verified.
 
@@ -40,7 +40,7 @@ Model and generation length as above. Native matched settings used 19,523 expert
 | 539 | 142.97 | 25.48 | 6.275 | 4.683 | 28.963 |
 | 2089 | 172.74 | 25.57 | 14.591 | 13.013 | 37.460 |
 
-A separate long-input native chunk-size experiment (2048-token chunks) reached 450.73 prefill tokens/s and 25.02 decode tokens/s, with 7.185 s compute time. All 64 output token IDs matched the native matched-setting run. 
+Using the native 2,089-token prompt configuration as the baseline, the prefill chunk size was changed from 64 to 2,048 tokens. Prefill throughput increased from 172.74 to 450.73 tokens/s (160.93%); decode throughput decreased from 25.57 to 25.02 tokens/s. The combined prefill and decode compute time decreased from 14.591 to 7.185 seconds (50.76%). Both settings generated 64 tokens with identical token ID sequences.
 
 
 ## Measurement records

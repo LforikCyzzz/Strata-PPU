@@ -22,7 +22,7 @@ The container-compatible deployment is evidence of feasibility; the source in th
 - **Native build and runtime:** HG language compilation and CMake integration, HGGC runtime and acBLAS, direct native library linkage.
 - **Kernel migration:** quantized matrix-vector/matrix-matrix operations, MoE expert gate/up/down projections and fused kernels, with precision and reduction-order fixes.
 - **Acceleration mechanisms:** batch DMA through hggcMemcpyBatchAsync, PDL functional implementation using device signaling and dependency scheduling, HGGC WMMA and MMQ paths, and substitutes for unsupported CUDA cluster-dependent selection operations.
-- **Engine capabilities:** expert cache, graph execution, KV resizing, multi-card splitting/P2P, batching, MTP and a native vision backend.
+- **Engine capabilities:** expert cache, graph execution, KV resizing, multi-card splitting, batching, MTP and a native vision backend.
 - **Reproducibility:** pinned third-party sources, model verification, guarded device selection, independent text/vision builds and recorded correctness tests.
 
 Sailify assists source conversion, and cmake-hgcc assists build-system migration. Manual implementation and numerical validation are required where direct API translation is insufficient. 
@@ -54,7 +54,7 @@ Fixed expert cache: 19,523 slots, 37.19 GiB.
 | 539 | 142.97 | 25.48 | 6.275 |
 | 2089 | 172.74 | 25.57 | 14.591 |
 
-In a separate native long-input experiment with 2048-token prefill chunks, throughput reached **450.73 prefill tokens/s**, with 25.02 decode tokens/s and 7.185 s compute time. All 64 output token IDs matched the native reference. This is a configuration-specific result, not a universal speed claim.
+Using the native 2,089-token prompt configuration as the baseline, the prefill chunk size was changed from 64 to 2,048 tokens. Prefill throughput increased from 172.74 to 450.73 tokens/s (160.93%); decode throughput decreased from 25.57 to 25.02 tokens/s. The combined prefill and decode compute time decreased from 14.591 to 7.185 seconds (50.76%). Both settings generated 64 tokens with identical token ID sequences.
 
 [Experimental methods, full statistics, raw measurements and figures](benchmarks/README.md).
 
