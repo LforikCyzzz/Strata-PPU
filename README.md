@@ -6,7 +6,7 @@ English | [简体中文](README.zh-CN.md)
 
 Strata-PPU is a source-level port of the [upstream Strata](https://github.com/Niko1221/Strata) inference engine to the native PPU software stack. It retains Strata's existing model layout, inference algorithms and expert-cache design, while adapting the runtime, kernels and acceleration paths to HGGC. The native engine has been independently built and has completed real text and vision inference on ZW810E outside the CUDA-compatible container.
 
-> Release candidate. The current validated scope is the native Linux inference engine, not every upstream desktop application, platform, model or hardware-specific feature.
+> The validated scope is the native Linux inference engine, not every upstream desktop application, platform, model or hardware-specific feature.
 
 ## Two adaptation routes
 

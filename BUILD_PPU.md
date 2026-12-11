@@ -1,6 +1,6 @@
 # Native PPU build and quick start / 原生 PPU 构建与部署
 
-> Release candidate. These instructions reproduce the configuration used in the validated native build; the extracted release code has passed an independent native build and IQ3_S text/vision smoke test (see VALIDATION.md). The commands target Linux x86-64, not the container CUDA compatibility layer.
+> These instructions reproduce the configuration used in the validated native build; the project source has passed an independent native build and IQ3_S text/vision smoke test (see VALIDATION.md). The commands target Linux x86-64, not the container CUDA compatibility layer.
 
 ## 1. 环境与依赖
 
@@ -99,7 +99,7 @@ python -m pip install -r requirements.txt
 python tools/iq_pack.py --gguf "models/iq3_s/$MODEL-00001-of-00002.gguf" --out packs/iq3_s
 ```
 
-iq_pack 会读取全部分片，生成 dense.bin、index.txt、native_experts.txt、tokenizer 等。默认直接从 GGUF 读取专家，不复制整个模型；没有需要时不要添加 --experts-bin 或 --compat-bf16。若复用已校验的 pack，确认其来自同一模型分片。可选 expert-profile 用于缓存热启动；严格复现历史实验需从同一固定 Strata 原版取得 data/expert-profile.bin 并指定，历史哈希 8f59b4aa8873209dff11c11e37bcda9529a1335b724a1afeea37bf6388975baf。它未随本候选发布。
+iq_pack 会读取全部分片，生成 dense.bin、index.txt、native_experts.txt、tokenizer 等。默认直接从 GGUF 读取专家，不复制整个模型；没有需要时不要添加 --experts-bin 或 --compat-bf16。若复用已校验的 pack，确认其来自同一模型分片。可选 expert-profile 用于缓存热启动；严格复现历史实验需从同一固定 Strata 原版取得 data/expert-profile.bin 并指定，历史哈希 8f59b4aa8873209dff11c11e37bcda9529a1335b724a1afeea37bf6388975baf。该文件未包含在本仓库中。
 
 ## 5. 首次单卡推理
 

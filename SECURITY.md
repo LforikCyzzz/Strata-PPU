@@ -1,6 +1,6 @@
 # Security and deployment boundaries
 
-This is a release candidate for native PPU inference. Independent text and vision builds and smoke tests are documented in [VALIDATION.md](VALIDATION.md). The optional upstream server, updater, desktop and remote-client components have not been independently security-audited for this port.
+Strata-PPU supports native PPU inference. Independent text and vision builds and smoke tests are documented in [VALIDATION.md](VALIDATION.md). The optional upstream server, updater, desktop and remote-client components have not been independently security-audited for this port.
 
 ## Deployment precautions
 
@@ -14,4 +14,4 @@ This is a release candidate for native PPU inference. Independent text and visio
 
 Report suspected vulnerabilities privately to the maintainers of the relevant repository once a private reporting channel is configured. Include the affected revision, environment, minimal reproducible steps, and impact. Do not disclose secrets or exploit details through public comments. Upstream Strata issues can be reported through its [private reporting channel](https://github.com/Niko1221/Strata/security/advisories/new).
 
-No security certification or exhaustive vulnerability assessment is claimed for this candidate.
+No security certification or exhaustive vulnerability assessment is claimed for this project.

@@ -1,6 +1,6 @@
 # Contributing to Strata-PPU
 
-This candidate implements the native HGGC port of the upstream Strata inference engine. Please keep contributions focused on the PPU port. General upstream issues belong in [upstream Strata](https://github.com/Niko1221/Strata).
+Strata-PPU implements the native HGGC port of the upstream Strata inference engine. Please keep contributions focused on the PPU port. General upstream issues belong in [upstream Strata](https://github.com/Niko1221/Strata).
 
 ## Before changing code
 

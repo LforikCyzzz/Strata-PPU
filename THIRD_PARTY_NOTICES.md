@@ -7,5 +7,5 @@
 - **Outfit fonts**: SIL Open Font License 1.1. See serve/web/fonts/OFL.txt. Original font files and attribution are retained.
 - **T-Head SAIL SDK**: subject to the SDK's separate license agreement and not distributed here. Obtain the SDK independently.
 
-These notices cover the major components extracted for this local candidate. The native source candidate includes upstream optional tools and test fixtures for traceability; they are not a claim of independent support or security validation. Third-party libraries and tools installed externally remain subject to their own licenses. Organizational authorization for release and any unresolved redistribution questions must be confirmed before publication.
+These notices cover the major components included in Strata-PPU. The source repository includes upstream optional tools and test fixtures for traceability; they are not a claim of independent support or security validation. Third-party libraries and tools installed externally remain subject to their own licenses. Redistribution of separately obtained components remains subject to their respective terms.
 

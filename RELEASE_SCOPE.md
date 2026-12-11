@@ -1,10 +1,10 @@
 # Strata-PPU release source scope
 
-This is a local release candidate for the native HGGC port of Strata. It is derived from Strata, upstream commit `9de04cd44e927a9a3df6bbc0e94fc1be8b844ba4`. The code snapshot has passed an independent native text and vision build and smoke test. It is not a published release.
+Strata-PPU is the native HGGC port of Strata. It is derived from Strata, upstream commit `9de04cd44e927a9a3df6bbc0e94fc1be8b844ba4`. The code snapshot has passed an independent native text and vision build and smoke test.
 
 ## Project positioning
 
-The earlier container-based port preserved the original CUDA programming interfaces through T-Head's CUDA-compatible toolchain and limited compatibility changes. The core contribution of this release candidate is the independent native HGGC port of runtime interfaces, operators and optimization mechanisms, enabling host-side inference without that compatibility container. The two PPU deployment routes and their measured results are documented in [benchmarks/README.md](benchmarks/README.md); historical NVIDIA comparisons are outside the public experimental scope.
+The earlier container-based port preserved the original CUDA programming interfaces through T-Head's CUDA-compatible toolchain and limited compatibility changes. The core contribution of this project is the independent native HGGC port of runtime interfaces, operators and optimization mechanisms, enabling host-side inference without that compatibility container. The two PPU deployment routes and their measured results are documented in [benchmarks/README.md](benchmarks/README.md).
 
 ## Source layout
 
