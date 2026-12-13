@@ -27,7 +27,7 @@ git -C ../llama.cpp-pinned checkout --detach 3cf03257f219afbe7334045ff7c6a06ac68
 (cd third_party/cmake-hgcc && sha256sum -c SHA256SUMS)
 ```
 
-仓库已经包含转换好的两套 MMQ 源码，首次编译无需再运行 Sailify。若用压缩包代替 Git 下载，请核对源码版本。同一版本重新打包后，文件校验值也可能改变。我们测试时使用的 `llama.cpp.tar.gz` 的 SHA-256 为 `e3a73c19e7e426700f9330166e24c02099240ca7bde240ba928dcda08371d212`。
+仓库已经包含转换好的两套 MMQ 源码，首次编译无需再运行 Sailify。若用压缩包代替 Git 下载，请核对源码版本。同一版本重新打包后，文件校验值也可能改变。本次测试所用 `llama.cpp.tar.gz` 的 SHA-256 为 `e3a73c19e7e426700f9330166e24c02099240ca7bde240ba928dcda08371d212`。
 
 ## 3. 原生引擎构建
 
@@ -47,9 +47,9 @@ python3 tools/build_ppu.py \
   --llama-dir ../llama.cpp-pinned --build-dir build-ppu --jobs 4
 ```
 
-脚本会打印编译命令，要求使用新目录，并用 `HGGC_VISIBLE_DEVICES=-1` 隐藏设备。编译时不会运行推理或测试。若只想生成构建文件，可加 `--configure-only`，随后在相同环境中执行 `cmake --build build-ppu --target strata -j4`。
+脚本会打印编译命令，要求使用新目录，并用 `HGGC_VISIBLE_DEVICES=-1` 隐藏设备。编译时不会运行推理或测试。若仅需生成构建文件，可加 `--configure-only`，随后在相同环境中执行 `cmake --build build-ppu --target strata -j4`。
 
-这里沿用了原版的选项名 `STRATA_ENABLE_CUDA=ON`。在本仓库中，该选项让 CMake 用 HG 编译 .cu 文件并链接 HGGC。主机代码使用 C++17，批量 DMA、MMQ、WMMA 和融合算子的代码随源码提供。
+构建配置沿用原版选项名 `STRATA_ENABLE_CUDA=ON`。启用该选项后，CMake 使用 HG 编译 .cu 文件并链接 HGGC。主机代码使用 C++17，批量 DMA、MMQ、WMMA 和融合算子的代码随源码提供。
 
 若需要手动配置 CMake，可在新的构建目录中使用以下命令。已经用脚本编译完成的读者可以跳到第 4 节。
 
@@ -118,11 +118,11 @@ python tools/ppu_text_prompt.py \
 
 ### 5.2 设备选择
 
-请用宿主机的 PPU-SMI 查看已分配给你的卡，确认没有计算进程，再把卡号、UUID 和 PCI 地址填入下面三个变量。宿主机卡号可能与运行时编号不同。
+在宿主机上使用 PPU-SMI 查询已分配的设备，确认无计算进程后，将卡号、UUID 和 PCI 地址分别填入以下变量。宿主机卡号可能与运行时编号不同。
 
 脚本会两次检查设备身份和空闲状态，再用 `HGGC_VISIBLE_DEVICES` 指定单个 UUID。运行时应只看到逻辑卡 0，且 PCI 地址应与宿主机记录一致。检查失败时脚本会停止。
 
-示例将 `--expert-cache` 设为 15000，实际专家缓存约占 37 GiB。脚本要求至少有 40 GiB 空闲显存，加载模型和运行时还需要额外的显存及主机内存。我们使用的是 96 GiB 卡。
+示例将 `--expert-cache` 设为 15000，实际专家缓存约占 37 GiB。脚本要求至少有 40 GiB 空闲显存，加载模型和运行时还需要额外的显存及主机内存。测试设备的显存容量为 96 GiB。
 
 ```bash
 export PPU_INDEX="REPLACE_WITH_ASSIGNED_HOST_INDEX"

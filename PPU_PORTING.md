@@ -1,10 +1,10 @@
 # Strata 从 CUDA 迁移到平头哥 PPU 的源码改动
 
-我们保留了 [Strata 原版](https://github.com/Niko1221/Strata/commit/9de04cd44e927a9a3df6bbc0e94fc1be8b844ba4) 的模型格式和推理算法，改写了与硬件直接相关的部分。下表按模块列出改动，点击文件名可查看实现。行号对应本次测试所用的源码，开发环境为 HGGC SDK 2.2.1-184ee6。
+原生版保留 [Strata 原版](https://github.com/Niko1221/Strata/commit/9de04cd44e927a9a3df6bbc0e94fc1be8b844ba4) 的模型格式和推理算法，改用 HGGC 接口管理设备资源并执行计算。下表按模块列出改动，点击文件名可查看实现。行号对应本次测试所用的源码，开发环境为 HGGC SDK 2.2.1-184ee6。
 
-## 工具转换后还要改什么
+## 自动转换与手工适配
 
-Sailify 可以替换有对应关系的函数、类型、头文件和宏，cmake-hgcc 让 CMake 能编译 HG 代码。对于依赖 CUDA 硬件特性的算子，仍需逐项检查。例如，后一个内核能否提前读取权重、何时能读取前一步的输出，取决于两个任务之间的同步方式。我们为此改写了 PDL 的等待逻辑，并单独测试执行顺序和计算结果。
+Sailify 可以替换有对应关系的函数、类型、头文件和宏，cmake-hgcc 为 CMake 提供 HG 语言支持。对于依赖 CUDA 硬件特性的算子，仍需逐项检查。例如，后一个内核能否提前读取权重、何时能读取前一步的输出，取决于两个任务之间的同步方式。原生版使用设备信号控制 PDL 的等待时机，测试分别核对执行顺序和计算结果。
 
 最早保存的转换目录已包含部分手工改动，所以下表按最终代码说明各模块的变化，无法逐行区分自动转换和手工修改。
 
@@ -26,8 +26,8 @@ Sailify 可以替换有对应关系的函数、类型、头文件和宏，cmake-
 | 视觉 | llama.cpp GGML CUDA backend / MTMD | [vision overlay](third_party/vision-hggc-overlay/llama.cpp/) 独立转换后的 GPU 后端；[graph update](third_party/vision-hggc-overlay/llama.cpp/ggml/src/ggml-cuda/ggml-cuda.cu#L2641) 处理无法原地更新的 SDK 状态，重新实例化且检查错误；[clip.cpp](third_party/vision-hggc-overlay/llama.cpp/tools/mtmd/clip.cpp#L5754) 记录各计算节点实际运行的设备。 |
 | 测试 | 原版 CUDA/CPU 正确性测试 | 保留适用目标，对 HGGC 新增/修补 PDL、DMA、融合 IQ、MMQ K-quant/Trellis/W4A4、WMMA 等测试；将 GNU --wrap 的目标改为对应的 HGGC 函数名。 |
 
-## 测试了哪些功能
+## 功能测试范围
 
-我们在独立目录编译了文本引擎和视觉编码器，验证了原版测试中适用的 130 项。完整模型实验包括 IQ3_S 文本生成、单卡和双卡运行、多 token 预测（MTP）以及红蓝图像识别。部分量化格式只做了小样例数值对照，尚未逐个测试完整模型和所有服务组合。
+文本引擎和视觉编码器均已在独立目录编译，原版测试中适用的 130 项已在 PPU 上完成验证。完整模型实验包括 IQ3_S 文本生成、单卡和双卡运行、多 token 预测（MTP）以及红蓝图像识别。部分量化格式只做了小样例数值对照，尚未逐个测试完整模型和所有服务组合。
 
 同卡测试中，原生版解码速度仍低于容器版。各组配置和计时结果见[实验记录](benchmarks/README.md)，编译和推理结果见[测试说明](VALIDATION.md)。

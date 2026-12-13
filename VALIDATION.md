@@ -2,7 +2,7 @@
 
 We built the text engine and vision encoder from a separate source directory on Linux x86-64, using HGGC SDK 2.2.1-184ee6, CMake 3.26.5, GCC 10.2.1 and the [llama.cpp version listed here](RELEASE_SCOPE.md). Both programs linked directly to HGGC and acBLAS and ran without NVIDIA’s CUDA runtime or cuBLAS.
 
-## From weights to output
+## Build and inference results
 
 | Test | Result |
 |---|---|
@@ -17,7 +17,7 @@ We built the text engine and vision encoder from a separate source directory on 
 
 The encoder returned features close to the CPU reference. Cosine similarity was 0.999883527 for the red image and 0.999882948 for the blue image. The host still prepared the images.
 
-The short text test generated 16 tokens at 22.40 tokens/s. We used this single run to check that the model could generate readable text. For repeated measurements with 64 output tokens, see the [benchmark tables](benchmarks/README.md).
+The short text test generated 16 tokens at 22.40 tokens/s. This single run checked whether the model could generate readable text. For repeated measurements with 64 output tokens, see the [benchmark tables](benchmarks/README.md).
 
 ## Reproducing the build
 

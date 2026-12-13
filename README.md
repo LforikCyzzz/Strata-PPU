@@ -2,13 +2,13 @@
 
 English | [简体中文](README.zh-CN.md)
 
-Strata-PPU runs [Strata](https://github.com/Niko1221/Strata) on the T-Head ZW810E. You can build the engine on a Linux host and run text and vision inference without a CUDA compatibility container. The port keeps Strata’s model format, inference algorithm and expert cache.
+Strata-PPU runs [Strata](https://github.com/Niko1221/Strata) on the T-Head ZW810E. The engine builds on a Linux host and supports text and vision inference without a CUDA compatibility container. The port keeps Strata’s model format, inference algorithm and expert cache.
 
 Start with the [build guide](BUILD_PPU.md) or browse the [source changes by component](PPU_PORTING.md). The [technical report](TECHNICAL_REPORT.zh-CN.md) describes the experiments in Chinese.
 
-## What changed
+## Native implementation
 
-We first ran Strata in a container using T-Head’s CUDA-compatible toolchain. That build kept the CUDA interfaces and needed only minor changes. This repository contains the native host version.
+The initial container build used T-Head’s CUDA-compatible toolchain. That build kept the CUDA interfaces and needed only minor changes. This repository contains the native host version.
 
 Sailify translated common CUDA calls and headers. We used cmake-hgcc to compile HG kernels and made three further changes by hand.
 
@@ -18,7 +18,7 @@ Sailify translated common CUDA calls and headers. We used cmake-hgcc to compile 
 
 ## Single-card measurements
 
-We used Qwen3.8-Flash-Next-GSQ-RCO-IQ3_S and generated 64 tokens per run. Each table reports the median of three runs after one warm-up per setting. Prefill measures how fast the engine processes the prompt. Decode measures how fast it generates the answer.
+Each run generated 64 tokens with Qwen3.8-Flash-Next-GSQ-RCO-IQ3_S. Each table reports the median of three runs after one warm-up per setting. Prefill and decode throughput measure input and output tokens per second, respectively.
 
 ### Expert caching in the container
 
@@ -69,7 +69,7 @@ python3 tools/build_ppu.py \
 
 The script uses a fresh build directory and hides accelerators during compilation. Follow the [deployment guide](BUILD_PPU.md) to verify the weights, pack the model and select an idle device assigned to you. Check the host and runtime device identities before inference. The upstream CUDA installer targets a different build.
 
-## What we tested
+## Test coverage
 
 We rebuilt the Linux text engine and vision encoder and verified 130 applicable upstream test cases. Tests covered graphs, cache resizing, two-card inference, batching and multi-token prediction. Desktop applications and other platforms were outside this test set.
 

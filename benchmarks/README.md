@@ -1,8 +1,8 @@
 # Single-card inference on the T-Head ZW810E
 
-We ran Qwen3.8-Flash-Next-GSQ-RCO-IQ3_S with prompts of 97, 539 and 2,089 tokens. Each run generated 64 tokens. We warmed up once per setting and report the median of the next three runs. TTFT measures the wait for the first output token.
+The benchmark used Qwen3.8-Flash-Next-GSQ-RCO-IQ3_S with prompts of 97, 539 and 2,089 tokens. Each run generated 64 tokens. Each table reports the median of three runs after one warm-up per setting. TTFT measures the wait for the first output token.
 
-## How much did the expert cache affect decoding in the container?
+## Expert cache size and decoding throughput in the container
 
 The container build used T-Head’s CUDA-compatible toolchain. Allowing the engine to size the cache increased its capacity from 37.19 to 46.84 GiB. Decode throughput rose at all three prompt lengths, while prefill throughput fell slightly.
 
@@ -17,7 +17,7 @@ The container build used T-Head’s CUDA-compatible toolchain. Allowing the engi
 
 The [container log](container_cache_runs.csv) contains six warm-ups and 18 measured runs.
 
-## How long did native inference take?
+## Native inference time
 
 The host build used HGGC and acBLAS directly. We kept the expert cache at 19,523 slots (37.19 GiB) and used a prefill chunk size of 64 tokens. The two experiments used different builds, so their timing differences cannot be attributed to the container alone.
 

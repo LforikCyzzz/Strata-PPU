@@ -1,4 +1,4 @@
-# What the Strata-PPU repository contains
+# Strata-PPU source files and dependencies
 
 The source here builds Strata for a Linux host with T-Head’s HGGC toolchain. We also tested an earlier container build that kept Strata’s CUDA calls. The [experiment log](benchmarks/README.md) describes both builds, and the [test record](VALIDATION.md) covers the native text and vision programs.
 
@@ -14,7 +14,7 @@ The SDK, device drivers, compilers, proprietary headers and runtime libraries, m
 
 ## Versions used for the tests
 
-The identifiers below select the exact source revisions we used. Use them when comparing changes or repeating a build.
+The following revisions identify the source files used for the test builds.
 
 - Strata: `9de04cd44e927a9a3df6bbc0e94fc1be8b844ba4`
 - llama.cpp: `3cf03257f219afbe7334045ff7c6a06ac68c627d`
