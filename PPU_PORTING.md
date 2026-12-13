@@ -6,8 +6,6 @@ Strata-PPU 保留了[原版 Strata](https://github.com/Niko1221/Strata/commit/9d
 
 Sailify 负责替换有对应关系的 CUDA 函数、类型、头文件和宏，cmake-hgcc 为 CMake 提供 HG 语言支持。依赖 CUDA 硬件特性的算子还需手工修改。例如，原版通过程序化依赖启动（PDL）允许后续内核提前加载权重。PPU 版用两个设备信号分别控制权重加载和结果读取，并通过测试核对任务顺序与计算结果。
 
-下表按模块列出原版 CUDA 实现和对应的 PPU 代码。部分模块在工具转换后又经过手工修改，表中仅列出最终实现。
-
 ## 关键改动
 
 | 模块 | 原 CUDA 实现 | PPU 适配方法及具体位置 |
@@ -21,13 +19,18 @@ Sailify 负责替换有对应关系的 CUDA 函数、类型、头文件和宏，
 | WMMA | NVIDIA wmma 及矩阵指令 | [iq_kernels.cu](src/kernels/cuda/iq_kernels.cu#L4995)：通过 `hggc_mma.h` 中的 `awmma` 接口执行矩阵运算。[内核选择逻辑](src/kernels/cuda/iq_kernels.cu#L5387) 按原版条件选择 wide、WMMA2 或 narrow 内核，并设置共享内存。 |
 | 采样 Argmax 与 QSA Top-K | CUDA cluster 与原版普通归约、选择 | [sampler.cu](src/kernels/cuda/sampler.cu#L1272)、[qsa_select.cu](src/kernels/cuda/qsa_select.cu#L2087)：不支持线程块簇的设备通过合并多个线程块的结果，或分阶段统计分数分布、筛选并写回索引来完成选择。计算图所需的临时空间由 [verify.cpp](src/core/verify.cpp) 管理，选出的索引与参考结果逐项比对。 |
 | MMVQ 数值一致性 | CUDA 点积、warp 归约及多列布局 | [native_mmvq.cu](src/kernels/cuda/native_mmvq.cu#L395) 中针对 Q3_K、Q6_K、IQ4_XS 和 Q8_0 等量化格式调整了乘加运算、舍入方式和累加顺序。单列、多列及交错排列三种情况下的计算结果均通过原版算子的对照测试。 |
-| QFUSE / QIL / GDN / HC | 在生成中间结果的内核中完成量化，以及数据布局合并、递推和混合运算 | [verify.cpp](src/core/verify.cpp#L204)、[verify_kernels.cu](src/kernels/cuda/verify_kernels.cu#L273)、[fused_gr.cu](src/kernels/cuda/fused_gr.cu)：调整内核选择条件并核对中间值和模型输出，其他优化选项组合仍需单独测试。 |
-| 模型、KV、层切分、MTP | 原版模型布局、缓存/跨卡/草稿逻辑 | src/core、src/program、src/qwen35 及对应测试改用 HGGC 接口，保留原版模型协议、权重格式和算法。 |
+| 激活量化融合（QFUSE） | 在生成激活值的内核中直接完成量化 | [verify.cpp](src/core/verify.cpp#L162) 和 [verify_kernels.cu](src/kernels/cuda/verify_kernels.cu#L273) 让后续算子直接读取前一步生成的 Q8_1 数据，并核对量化结果。 |
+| 量化与交错排列（QIL） | 在同一次内核调用中生成量化数据及其交错排列的副本 | [verify.cpp](src/core/verify.cpp#L1329) 根据输入行数和内核支持条件选择融合实现，测试时核对数据排列顺序。 |
+| 门控 Delta 网络（GDN） | 按 token 递推更新网络状态，并对输出做归一化 | [verify_kernels.cu](src/kernels/cuda/verify_kernels.cu#L1120) 处理递推与归一化计算，测试时核对中间状态和输出。 |
+| 超连接（HC） | 读取并混合多个残差分支的输出 | [fused_gr.cu](src/kernels/cuda/fused_gr.cu) 将上一步的写入与当前读取合并，测试时核对混合结果。 |
+| 模型加载、KV 缓存、多卡推理与多 token 预测（MTP） | 模型权重的存储方式、键值缓存管理、模型层在多张卡上的分配及候选 token 的生成与验证 | [src/core](src/core/)、[src/program](src/program/)、[src/qwen35](src/qwen35/) 及相关测试改用 HGGC 接口，保留原版模型协议、权重格式和推理算法。 |
 | 视觉 | llama.cpp GGML CUDA backend / MTMD | [视觉后端](third_party/vision-hggc-overlay/llama.cpp/)使用 HGGC 执行计算图。当 HGGC 报告图更新失败、操作不受支持或参数无效时，[更新函数](third_party/vision-hggc-overlay/llama.cpp/ggml/src/ggml-cuda/ggml-cuda.cu#L2641)会重新创建计算图实例并检查返回状态。[clip.cpp](third_party/vision-hggc-overlay/llama.cpp/tools/mtmd/clip.cpp#L5754) 记录各计算节点实际运行的设备。 |
 | 测试 | 原版 CUDA/CPU 正确性测试 | 保留可复用的测试，为 PDL、DMA、融合 IQ、MMQ（K-quant、Trellis、W4A4）和 WMMA 增补 HGGC 测试，并将 GNU `--wrap` 的目标改为相应的 HGGC 函数名。 |
 
 ## 功能测试范围
 
-文本引擎和视觉编码器均在独立目录中完成编译。PPU 上共完成 130 项功能测试，涵盖 IQ3_S 文本生成、单卡和双卡推理、多 token 预测（MTP）及红蓝图像识别等。NVFP4 和 Trellis/Gyro 等格式仅使用小规模样例核对计算结果，测试范围尚未覆盖这些格式的完整模型及所有服务组合。
+文本引擎和视觉编码器均在独立目录中完成编译。PPU 上共完成 130 项功能测试，涵盖 IQ3_S 文本生成、单卡和双卡推理、多 token 预测（MTP）及红蓝图像识别等。
 
-同卡测试中，原生版解码速度仍低于容器版。各组配置和计时结果见[实验记录](benchmarks/README.md)，编译和推理结果见[测试说明](VALIDATION.md)。
+NVFP4 和 Trellis/Gyro 等格式仅用小规模样例核对了计算结果，尚未测试完整模型。服务配置和优化选项的测试也只覆盖了部分组合。
+
+容器版和宿主机原生版的配置及计时结果分别列于[实验记录](benchmarks/README.md)，编译和推理结果见[测试说明](VALIDATION.md)。
