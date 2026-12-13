@@ -90,6 +90,8 @@ The [test record](VALIDATION.md) distinguishes full IQ3_S inference from small n
 
 ## Credits and licensing
 
+We thank the College of Computer and Information Engineering and the [Office of Network and Information Management](https://nic.xauat.edu.cn/bmgk/bmjs.htm) at Xi’an University of Architecture and Technology for supporting this project. Both teams helped us secure computing resources, configure the hardware and software, and resolve technical issues as we set up the test environment, deployed the model, and measured inference performance. Their support made it possible for us to port and optimize the Strata inference engine for the T-Head PPU.
+
 Niko1221 and the Strata contributors developed the [original inference engine](https://github.com/Niko1221/Strata/commit/9de04cd44e927a9a3df6bbc0e94fc1be8b844ba4). This port adapts their implementation to the ZW810E.
 
 The [MIT license](LICENSE) retains the original copyright notice. Check the [third-party notices](THIRD_PARTY_NOTICES.md) and [component licenses](licenses/) before redistributing the code.

@@ -90,6 +90,8 @@ python3 tools/build_ppu.py \
 
 ## 致谢与许可
 
+感谢西安建筑科技大学计算机与信息工程学院和[网络与信息化管理处](https://nic.xauat.edu.cn/bmgk/bmjs.htm)对本项目的支持。从前期的实验环境搭建到后续的模型部署与性能测试，两部门在算力资源协调、软硬件环境配置及技术支持等方面给予了我们诸多帮助，使我们得以在国产算力平台上开展 Strata 推理引擎的移植与优化工作。
+
 Strata 由 Niko1221 和其他贡献者开发并开源。Strata-PPU 沿用[原版引擎的推理算法](https://github.com/Niko1221/Strata/commit/9de04cd44e927a9a3df6bbc0e94fc1be8b844ba4)，将原有 CUDA 调用改为平头哥 PPU 的原生接口。
 
 [项目许可证](LICENSE)保留了原作者的版权声明。若要分发修改后的代码，请一并查阅[第三方组件说明](THIRD_PARTY_NOTICES.md)和[各组件的许可条款](licenses/)。
