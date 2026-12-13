@@ -47,7 +47,7 @@ python3 tools/build_ppu.py \
   --llama-dir ../llama.cpp-pinned --build-dir build-ppu --jobs 4
 ```
 
-脚本会打印编译命令，要求使用新目录，并用 `HGGC_VISIBLE_DEVICES=-1` 隐藏设备。编译时不会运行推理或测试。若仅需生成构建文件，可加 `--configure-only`，随后在相同环境中执行 `cmake --build build-ppu --target strata -j4`。
+构建脚本要求使用新目录。脚本打印编译命令后，通过 `HGGC_VISIBLE_DEVICES=-1` 隐藏设备，编译期间不执行推理或测试。若仅需生成构建文件，可添加 `--configure-only`，随后在相同环境中执行 `cmake --build build-ppu --target strata -j4`。
 
 构建配置沿用原版选项名 `STRATA_ENABLE_CUDA=ON`。启用该选项后，CMake 使用 HG 编译 .cu 文件并链接 HGGC。主机代码使用 C++17，批量 DMA、MMQ、WMMA 和融合算子的代码随源码提供。
 
@@ -72,7 +72,9 @@ cmake -S . -B build-ppu -G "Unix Makefiles" \
 cmake --build build-ppu --target strata -j4
 ```
 
-手动编译时也要保持设备不可见。完成后，使用 `ldd build-ppu/strata` 或 `readelf -d build-ppu/strata` 检查动态依赖。应能看到 libhggcrt、libhggc 和 libacblas，不应出现 NVIDIA 的 libcudart 或 cuBLAS。可用 `sha256sum` 记录本次编译结果。工具版本和路径差异可能改变二进制文件的校验值。
+手动编译期间需保持加速设备不可见。编译完成后，使用 `ldd build-ppu/strata` 或 `readelf -d build-ppu/strata` 检查动态库依赖，确认程序链接了 `libhggcrt`、`libhggc` 和 `libacblas`，且不依赖 NVIDIA 的 `libcudart` 或 cuBLAS。
+
+如需记录本次构建的二进制文件校验值，可使用 `sha256sum`。即使源码相同，编译工具版本或安装路径的差异也可能改变校验值。
 
 ## 4. 获取模型与 CPU 预处理
 
@@ -122,7 +124,7 @@ python tools/ppu_text_prompt.py \
 
 脚本会两次检查设备身份和空闲状态，再用 `HGGC_VISIBLE_DEVICES` 指定单个 UUID。运行时应只看到逻辑卡 0，且 PCI 地址应与宿主机记录一致。检查失败时脚本会停止。
 
-示例将 `--expert-cache` 设为 15000，实际专家缓存约占 37 GiB。脚本要求至少有 40 GiB 空闲显存，加载模型和运行时还需要额外的显存及主机内存。测试设备的显存容量为 96 GiB。
+本例在显存容量为 96 GiB 的卡上测试，`--expert-cache` 设为 15000 时，专家缓存实际占用约 37 GiB。脚本要求空闲显存至少为 40 GiB。该数值仅为启动检查的下限，模型加载和推理还需要额外的显存及主机内存。
 
 ```bash
 export PPU_INDEX="REPLACE_WITH_ASSIGNED_HOST_INDEX"
@@ -147,7 +149,7 @@ python tools/ppu_text_prompt.py \
   --gguf "models/iq3_s/$MODEL-00001-of-00002.gguf" --pack packs/iq3_s \
   --decode runs/smoke-01/stdout.log
 ```
-先确认退出码为 0，再查看日志中的输出 token 编号、预填充和解码时间。用上面的命令将编号还原为文本，检查回答是否与提示词相符。
+退出码为 0 后，核对日志中的输出 token 编号、预填充时间和解码时间，并用上述命令将编号还原为文本，检查回答是否与提示词相符。
 
 ## 6. 可选视觉构建（独立）
 

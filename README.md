@@ -8,9 +8,9 @@ Start with the [build guide](BUILD_PPU.md) or browse the [source changes by comp
 
 ## Native implementation
 
-The initial container build used T-Head’s CUDA-compatible toolchain. That build kept the CUDA interfaces and needed only minor changes. This repository contains the native host version.
+The initial container build retained Strata’s CUDA interfaces with minor changes for T-Head’s compatibility toolchain. This repository contains the Linux host version, which calls the PPU libraries directly.
 
-Sailify translated common CUDA calls and headers. We used cmake-hgcc to compile HG kernels and made three further changes by hand.
+Sailify translated common CUDA calls and headers, while cmake-hgcc added HG support to CMake. The remaining work focused on memory management, numerical accuracy and scheduling.
 
 - The engine calls HGGC to manage device memory, streams and graphs, and uses acBLAS for matrix operations.
 - We adapted quantized matrix multiplication (MMQ), tiled matrix operations (WMMA) and fused expert projections, checking the effects of rounding and accumulation order against reference outputs.
@@ -18,7 +18,7 @@ Sailify translated common CUDA calls and headers. We used cmake-hgcc to compile 
 
 ## Single-card measurements
 
-Each run generated 64 tokens with Qwen3.8-Flash-Next-GSQ-RCO-IQ3_S. Each table reports the median of three runs after one warm-up per setting. Prefill and decode throughput measure input and output tokens per second, respectively.
+Each run used Qwen3.8-Flash-Next-GSQ-RCO-IQ3_S to generate 64 tokens. The tables report medians from three timed runs per setting after one warm-up. Prefill and decode throughput measure input and output tokens per second, respectively.
 
 ### Expert caching in the container
 
@@ -41,7 +41,7 @@ We fixed the expert cache at 19,523 slots (37.19 GiB) and used 64-token prefill 
 | 539 | 142.97 | 25.48 | 6.275 |
 | 2089 | 172.74 | 25.57 | 14.591 |
 
-For the 2,089-token prompt, increasing the prefill chunk size from 64 to 2,048 tokens cut combined prefill and decode time from 14.591 to 7.185 seconds (50.76%). Prefill throughput rose from 172.74 to 450.73 tokens/s (160.93%), while decode throughput fell slightly from 25.57 to 25.02 tokens/s. Both runs produced the same sequence of 64 token IDs.
+For the 2,089-token prompt, increasing the prefill chunk size from 64 to 2,048 tokens cut combined prefill and decode time from 14.591 to 7.185 seconds (50.76%). Prefill throughput rose from 172.74 to 450.73 tokens/s (160.93%), while decode throughput fell slightly from 25.57 to 25.02 tokens/s. Both chunk sizes produced the same sequence of 64 token IDs.
 
 The [benchmark tables and trial logs](benchmarks/README.md) include time to first token and total process time.
 
@@ -71,7 +71,7 @@ The script uses a fresh build directory and hides accelerators during compilatio
 
 ## Test coverage
 
-We rebuilt the Linux text engine and vision encoder and verified 130 applicable upstream test cases. Tests covered graphs, cache resizing, two-card inference, batching and multi-token prediction. Desktop applications and other platforms were outside this test set.
+After rebuilding the Linux text engine and vision encoder, we ran 130 applicable upstream tests. These covered graph execution, cache resizing, two-card inference, batching and multi-token prediction. The tests excluded desktop applications and other platforms.
 
 The [test record](VALIDATION.md) distinguishes full IQ3_S inference from small numerical tests for formats such as NVFP4 and Trellis/Gyro.
 

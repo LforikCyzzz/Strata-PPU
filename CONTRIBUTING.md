@@ -10,7 +10,7 @@ Run device tests only on idle hardware assigned to you. Confirm the physical car
 
 ## Send a patch
 
-Explain how your change fixes the problem. List the build environment, commands and tests, including any failures or tests you skipped. For numerical changes, include the reference values and the observed differences. For generation changes, compare output token IDs.
+Describe the fix and include the build environment, commands and test results. Identify any tests that failed or were skipped. If the patch changes a calculation, compare the results with the reference values. If it affects text generation, compare the output token IDs.
 
 For timing results, follow the [benchmark method](benchmarks/README.md). Record the card, SDK, model, cache size, prompt and output lengths, warm-ups, repetitions and kernels that actually ran.
 

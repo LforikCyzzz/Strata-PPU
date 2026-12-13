@@ -10,6 +10,6 @@ Keep prompts, generated text, logs and configuration private when they contain s
 
 ## Reporting a vulnerability
 
-Please contact the maintainers privately. Include the affected version, environment, steps to reproduce the issue and its impact. Leave credentials and exploit details out of public comments.
+Send the maintainers a private report describing the affected version, environment, steps to reproduce the issue and its impact. Keep credentials and exploit details out of public comments.
 
 For an issue specific to this port, use the repository’s private reporting channel if available. If you need a private contact, ask for one without posting sensitive details. For an issue in the original engine, use [Strata’s private reporting form](https://github.com/Niko1221/Strata/security/advisories/new).
