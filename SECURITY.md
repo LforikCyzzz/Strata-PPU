@@ -1,17 +1,15 @@
-# Security and deployment boundaries
+# Deploying Strata-PPU safely
 
-Strata-PPU supports native PPU inference. Independent text and vision builds and smoke tests are documented in [VALIDATION.md](VALIDATION.md). The optional upstream server, updater, desktop and remote-client components have not been independently security-audited for this port.
+The [build tests](VALIDATION.md) cover local text and vision inference. They do not constitute a security audit or certification. The optional server, updater, desktop application and remote clients have not undergone an independent security review for this port.
 
-## Deployment precautions
+## Before deployment
 
-- Follow [BUILD_PPU.md](BUILD_PPU.md). Obtain the SDK, drivers and model weights from authorized sources; verify the model checksums.
-- Review the device allocation and runtime mapping before executing accelerator work.
-- Treat model inputs, generated text, logs and configuration as potentially sensitive. Do not publish secrets or private content.
-- Do not expose optional services to a public network without a separate security review, appropriate authentication and network controls.
-- The upstream automatic install/update mechanisms are not the native PPU build route.
+Follow the [native build guide](BUILD_PPU.md) instead of the original CUDA installer or updater. Obtain drivers, the SDK and model weights from authorized sources and check the model file digests. Confirm that the runtime selects the physical card allocated to you.
 
-## Vulnerability reporting
+Keep prompts, generated text, logs and configuration private when they contain sensitive information. Before exposing any optional service to a public network, review its security, restrict network access and require authentication.
 
-Report suspected vulnerabilities privately to the maintainers of the relevant repository once a private reporting channel is configured. Include the affected revision, environment, minimal reproducible steps, and impact. Do not disclose secrets or exploit details through public comments. Upstream Strata issues can be reported through its [private reporting channel](https://github.com/Niko1221/Strata/security/advisories/new).
+## Reporting a vulnerability
 
-No security certification or exhaustive vulnerability assessment is claimed for this project.
+Please contact the maintainers privately. Include the affected version, environment, steps to reproduce the issue and its impact. Leave credentials and exploit details out of public comments.
+
+For an issue specific to this port, use the repository’s private reporting channel if available. If you need a private contact, ask for one without posting sensitive details. For an issue in the original engine, use [Strata’s private reporting form](https://github.com/Niko1221/Strata/security/advisories/new).

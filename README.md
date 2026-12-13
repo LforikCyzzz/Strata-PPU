@@ -1,39 +1,26 @@
 # Strata-PPU
 
-**Native HGGC adaptation of the Strata MoE inference engine for T-Head PPU ZW810E.**
-
 English | [简体中文](README.zh-CN.md)
 
-Strata-PPU is a source-level port of the [upstream Strata](https://github.com/Niko1221/Strata) inference engine to the native PPU software stack. It retains Strata's existing model layout, inference algorithms and expert-cache design, while adapting the runtime, kernels and acceleration paths to HGGC. The native engine has been independently built and has completed real text and vision inference on ZW810E outside the CUDA-compatible container.
+Strata-PPU runs [Strata](https://github.com/Niko1221/Strata) on the T-Head ZW810E. You can build the engine on a Linux host and run text and vision inference without a CUDA compatibility container. The port keeps Strata’s model format, inference algorithm and expert cache.
 
-> The validated scope is the native Linux inference engine, not every upstream desktop application, platform, model or hardware-specific feature.
+Start with the [build guide](BUILD_PPU.md) or browse the [source changes by component](PPU_PORTING.md). The [technical report](TECHNICAL_REPORT.zh-CN.md) describes the experiments in Chinese.
 
-## Two adaptation routes
+## What changed
 
-| Route | Approach | Role |
-|---|---|---|
-| Container-based compatibility port | Use T-Head's CUDA-compatible toolchain; retain original CUDA programming interfaces with limited compatibility changes. | Establish deployment feasibility on PPU. |
-| **Native HGGC port (core contribution)** | Migrate runtime interfaces, computation kernels and relevant optimization mechanisms into the native HGGC ecosystem. Build and execute outside the CUDA compatibility container. | Deliver an independent native PPU inference engine. |
+We first ran Strata in a container using T-Head’s CUDA-compatible toolchain. That build kept the CUDA interfaces and needed only minor changes. This repository contains the native host version.
 
-The container-compatible deployment is evidence of feasibility; the source in this repository focuses on the native port. The project retains Strata model formats, expert scheduling and inference logic, and verifies upstream functionality.
+Sailify translated common CUDA calls and headers. We used cmake-hgcc to compile HG kernels and made three further changes by hand.
 
-## Technical contributions
+- The engine calls HGGC to manage device memory, streams and graphs, and uses acBLAS for matrix operations.
+- We adapted quantized matrix multiplication (MMQ), tiled matrix operations (WMMA) and fused expert projections, checking the effects of rounding and accumulation order against reference outputs.
+- The engine can batch weight transfers with `hggcMemcpyBatchAsync`. Device signals let a dependent kernel load weights early while it waits for the preceding kernel to finish writing its results.
 
-- **Native build and runtime:** HG language compilation and CMake integration, HGGC runtime and acBLAS, direct native library linkage.
-- **Kernel migration:** quantized matrix-vector/matrix-matrix operations, MoE expert gate/up/down projections and fused kernels, with precision and reduction-order fixes.
-- **Acceleration mechanisms:** batch DMA through hggcMemcpyBatchAsync, PDL functional implementation using device signaling and dependency scheduling, HGGC WMMA and MMQ paths, and substitutes for unsupported CUDA cluster-dependent selection operations.
-- **Engine capabilities:** expert cache, graph execution, KV resizing, multi-card splitting, batching, MTP and a native vision backend.
-- **Reproducibility:** pinned third-party sources, model verification, guarded device selection, independent text/vision builds and recorded correctness tests.
+## Single-card measurements
 
-Sailify assists source conversion, and cmake-hgcc assists build-system migration. Manual implementation and numerical validation are required where direct API translation is insufficient. 
+We used Qwen3.8-Flash-Next-GSQ-RCO-IQ3_S and generated 64 tokens per run. Each table reports the median of three runs after one warm-up per setting. Prefill measures how fast the engine processes the prompt. Decode measures how fast it generates the answer.
 
-See [native porting details and source locations](PPU_PORTING.md).
-
-## Measured results on PPU
-
-Model: Qwen3.8-Flash-Next-GSQ-RCO-IQ3_S. The throughput tables below show **independent PPU experimental settings**, not a hardware ranking. Each setting uses one warm-up and three formal trials, with the median reported and 64 generated tokens.
-
-### Container-based port
+### Expert caching in the container
 
 | Expert cache | Prompt tokens | Prefill (tokens/s) | Decode (tokens/s) |
 |---|---:|---:|---:|
@@ -46,7 +33,7 @@ Model: Qwen3.8-Flash-Next-GSQ-RCO-IQ3_S. The throughput tables below show **inde
 
 ### Native HGGC port
 
-Fixed expert cache: 19,523 slots, 37.19 GiB.
+We fixed the expert cache at 19,523 slots (37.19 GiB) and used 64-token prefill chunks. Compute time includes prefill and decode only.
 
 | Prompt tokens | Prefill (tokens/s) | Decode (tokens/s) | Compute time (s) |
 |---:|---:|---:|---:|
@@ -54,17 +41,15 @@ Fixed expert cache: 19,523 slots, 37.19 GiB.
 | 539 | 142.97 | 25.48 | 6.275 |
 | 2089 | 172.74 | 25.57 | 14.591 |
 
-Using the native 2,089-token prompt configuration as the baseline, the prefill chunk size was changed from 64 to 2,048 tokens. Prefill throughput increased from 172.74 to 450.73 tokens/s (160.93%); decode throughput decreased from 25.57 to 25.02 tokens/s. The combined prefill and decode compute time decreased from 14.591 to 7.185 seconds (50.76%). Both settings generated 64 tokens with identical token ID sequences.
+For the 2,089-token prompt, increasing the prefill chunk size from 64 to 2,048 tokens cut combined prefill and decode time from 14.591 to 7.185 seconds (50.76%). Prefill throughput rose from 172.74 to 450.73 tokens/s (160.93%), while decode throughput fell slightly from 25.57 to 25.02 tokens/s. Both runs produced the same sequence of 64 token IDs.
 
-[Experimental methods, full statistics, raw measurements and figures](benchmarks/README.md).
-
-[Technical report (Chinese)](TECHNICAL_REPORT.zh-CN.md)
+The [benchmark tables and trial logs](benchmarks/README.md) include time to first token and total process time.
 
 ## Build and run
 
-Validated environment: Linux x86-64, T-Head ZW810E, HGGC SDK 2.2.1-184ee6, GCC 10.2.1, CMake 3.26.5, Python 3.10+ recommended. The model requires approximately 83.62 GB of disk space plus pack/build storage. SDK, device drivers and models must be obtained separately under their applicable terms.
+We tested Linux x86-64 with a ZW810E, HGGC SDK 2.2.1-184ee6, GCC 10.2.1 and CMake 3.26.5. Use Python 3.10 or later. Allow 83.62 GB for the two model files, plus space for the build and packed tensors. Obtain the SDK, drivers and weights separately under their respective licenses.
 
-From the repository root, after installing the SDK:
+After installing the SDK, run these commands from the repository root.
 
 ```bash
 git clone https://github.com/ggml-org/llama.cpp.git ../llama.cpp-pinned
@@ -82,15 +67,13 @@ python3 tools/build_ppu.py \
 # Review the configuration, then rerun without --dry-run.
 ```
 
-The build helper uses a new build directory and hides accelerator devices during compilation. For model acquisition, SHA-256 verification, CPU packing, tokenization, explicit device selection, smoke inference and output decoding, follow the full [build and deployment guide](BUILD_PPU.md). Only use an allocated and idle physical accelerator after confirming its host-to-runtime mapping; the helper rejects mismatches. The guide also includes the optional native vision build. Do not use upstream CUDA auto-installation for this native port.
+The script uses a fresh build directory and hides accelerators during compilation. Follow the [deployment guide](BUILD_PPU.md) to verify the weights, pack the model and select an idle device assigned to you. Check the host and runtime device identities before inference. The upstream CUDA installer targets a different build.
 
-## Validation and current limitations
+## What we tested
 
-- Independent native text and vision executables built successfully, linked to HGGC/acBLAS, and ran real model inference outside the compatibility container.
-- 130 available upstream test paths have been verified.
-- See [independent build validation](VALIDATION.md).
+We rebuilt the Linux text engine and vision encoder and verified 130 applicable upstream test cases. Tests covered graphs, cache resizing, two-card inference, batching and multi-token prediction. Desktop applications and other platforms were outside this test set.
 
-Current validation covers the core native inference paths and the explicitly tested functions and model configurations. Future work focuses on native performance tuning and broader real-model coverage.
+The [test record](VALIDATION.md) distinguishes full IQ3_S inference from small numerical tests for formats such as NVFP4 and Trellis/Gyro.
 
 ## Repository map
 
@@ -100,13 +83,15 @@ Current validation covers the core native inference paths and the explicitly tes
 | [cmake/](cmake/), [third_party/](third_party/) | Native build integration and prepared dependencies |
 | [tests/](tests/) | Correctness tests |
 | [tools/](tools/) | Build, model verification and smoke-test helpers |
-| [benchmarks/](benchmarks/) | Experimental evidence and validation matrix |
+| [benchmarks/](benchmarks/) | Trial data and summary statistics |
 | [BUILD_PPU.md](BUILD_PPU.md) | Build and run instructions |
 | [PPU_PORTING.md](PPU_PORTING.md) | Technical migration and source changes |
 | [RELEASE_SCOPE.md](RELEASE_SCOPE.md) | Source and release boundaries |
 
-## Attribution and license
+## Credits and licensing
 
-Based on upstream Strata commit `9de04cd44e927a9a3df6bbc0e94fc1be8b844ba4`. The original inference algorithm and project belong to their upstream authors. See [LICENSE](LICENSE), [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), and [licenses/](licenses/) for applicable licenses and attribution. This port does not distribute the proprietary SDK, model weights, or device drivers.
+Niko1221 and the Strata contributors developed the [original inference engine](https://github.com/Niko1221/Strata/commit/9de04cd44e927a9a3df6bbc0e94fc1be8b844ba4). This port adapts their implementation to the ZW810E.
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md) for contribution and responsible disclosure guidance.
+The [MIT license](LICENSE) retains the original copyright notice. Check the [third-party notices](THIRD_PARTY_NOTICES.md) and [component licenses](licenses/) before redistributing the code.
+
+See the [contribution guide](CONTRIBUTING.md) for patches and the [security policy](SECURITY.md) for private reports.

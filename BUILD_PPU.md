@@ -1,25 +1,25 @@
 # Native PPU build and quick start / 原生 PPU 构建与部署
 
-> These instructions reproduce the configuration used in the validated native build; the project source has passed an independent native build and IQ3_S text/vision smoke test (see VALIDATION.md). The commands target Linux x86-64, not the container CUDA compatibility layer.
+本指南介绍如何在 Linux x86-64 宿主机上编译 Strata，并用一段短文本检查模型能否生成回答。视觉编码器可单独编译，测试结果见[独立构建记录](VALIDATION.md)。
 
 ## 1. 环境与依赖
 
 | 组件 | 已验证或指定版本 |
 |---|---|
-| PPU | Alibaba T-Head ZW810E，单张约96 GiB |
+| PPU | Alibaba T-Head ZW810E，单卡约 96 GiB |
 | SDK | HGGC / SAIL SDK 2.2.1-184ee6（独立获取，需符合其授权） |
 | 编译器 | SDK hgcc；宿主 GCC/G++ 10.2.1 |
-| CMake | 3.26.5；原工程最低3.24 |
+| CMake | 3.26.5；原版最低要求为 3.24 |
 | 生成器 | Unix Makefiles（make） |
 | Python | 3.10+，用于模型准备/分词；建议独立虚拟环境 |
-| llama.cpp | 3cf03257f219afbe7334045ff7c6a06ac68c627d |
-| cmake-hgcc | 版本1.0.0模块；已打包实际编译所用七个 Apache-2.0 CMake 模块及 LICENSE、NOTICE，九个文件与服务器逐字节一致 |
+| llama.cpp | [测试所用的源码版本](https://github.com/ggml-org/llama.cpp/commit/3cf03257f219afbe7334045ff7c6a06ac68c627d)，第 2 节给出了下载命令 |
+| cmake-hgcc | 1.0.0，仓库包含测试所用的 7 个模块及 LICENSE、NOTICE，可用下方命令校验 |
 
-SDK、驱动、模型不在本仓库内。安装官方 SDK 后确认 hgcc、ppu-llc、llvm-irformatter 和相关运行库存在。不要用上游 setup.py 自动选择 CUDA 安装或下载预编译 NVIDIA 引擎；本教程显式选择原生构建。
+请先从授权渠道获取 SDK、驱动和模型权重。安装后检查 SDK 中是否包含 `hgcc`、`ppu-llc`、`llvm-irformatter` 和运行库。原版 `setup.py` 的自动安装流程可能选择 CUDA 或下载 NVIDIA 预编译程序，请使用第 3 节的构建脚本。
 
 ## 2. 获取第三方依赖
 
-从项目根目录执行以下示例（路径由实际安装位置替换）：
+以下命令均在仓库根目录执行。请将示例中的 SDK 路径换成实际安装位置。
 
 ```bash
 git clone https://github.com/ggml-org/llama.cpp.git ../llama.cpp-pinned
@@ -27,7 +27,7 @@ git -C ../llama.cpp-pinned checkout --detach 3cf03257f219afbe7334045ff7c6a06ac68
 (cd third_party/cmake-hgcc && sha256sum -c SHA256SUMS)
 ```
 
-若使用已有固定源码归档，之前验收所用 llama.cpp.tar.gz 的 SHA256 是 e3a73c19e7e426700f9330166e24c02099240ca7bde240ba928dcda08371d212。此哈希对应工程历史归档，不是 GitHub 重新打包的任意 tar.gz；其他归档需独立确认提交。MMQ 两套转换源码已位于本仓库，无需在初次构建时再运行 Sailify。
+仓库已经包含转换好的两套 MMQ 源码，首次编译无需再运行 Sailify。若用压缩包代替 Git 下载，请核对源码版本。同一版本重新打包后，文件校验值也可能改变。我们测试时使用的 `llama.cpp.tar.gz` 的 SHA-256 为 `e3a73c19e7e426700f9330166e24c02099240ca7bde240ba928dcda08371d212`。
 
 ## 3. 原生引擎构建
 
@@ -47,9 +47,11 @@ python3 tools/build_ppu.py \
   --llama-dir ../llama.cpp-pinned --build-dir build-ppu --jobs 4
 ```
 
-脚本只允许新建构建目录，打印实际命令，屏蔽构建进程可见设备（HGGC_VISIBLE_DEVICES=-1），不运行推理或测试。--configure-only 只配置，后续可在相同 SDK 环境中运行 cmake --build build-ppu --target strata -j4；无需对同一目录重新配置。构建使用 HG 编译 .cu 和 C++17，链接 HGGC，保留批量DMA、MMQ、WMMA、融合等功能源码。STRATA_ENABLE_CUDA=ON 在该移植 CMake 中实际选择 HGGC；不表示链接 NVIDIA CUDA。
+脚本会打印编译命令，要求使用新目录，并用 `HGGC_VISIBLE_DEVICES=-1` 隐藏设备。编译时不会运行推理或测试。若只想生成构建文件，可加 `--configure-only`，随后在相同环境中执行 `cmake --build build-ppu --target strata -j4`。
 
-展开的核心配置如下：
+这里沿用了原版的选项名 `STRATA_ENABLE_CUDA=ON`。在本仓库中，该选项让 CMake 用 HG 编译 .cu 文件并链接 HGGC。主机代码使用 C++17，批量 DMA、MMQ、WMMA 和融合算子的代码随源码提供。
+
+若需要手动配置 CMake，可在新的构建目录中使用以下命令。已经用脚本编译完成的读者可以跳到第 4 节。
 
 ```bash
 export HGGC_VISIBLE_DEVICES=-1 CUDA_VISIBLE_DEVICES=-1
@@ -70,11 +72,11 @@ cmake -S . -B build-ppu -G "Unix Makefiles" \
 cmake --build build-ppu --target strata -j4
 ```
 
-直接执行展开命令时也要在只允许离线编译的环境中屏蔽设备。构建后用 sha256sum、ldd 或 readelf -d 检查 build-ppu/strata；应依赖 libhggcrt、libhggc、libacblas，不应依赖 NVIDIA libcudart/cuBLAS。新编译二进制哈希可因工具链与路径不同变化，不要求与历史二进制哈希一致。
+手动编译时也要保持设备不可见。完成后，使用 `ldd build-ppu/strata` 或 `readelf -d build-ppu/strata` 检查动态依赖。应能看到 libhggcrt、libhggc 和 libacblas，不应出现 NVIDIA 的 libcudart 或 cuBLAS。可用 `sha256sum` 记录本次编译结果。工具版本和路径差异可能改变二进制文件的校验值。
 
 ## 4. 获取模型与 CPU 预处理
 
-样例为原版固定的 Qwen3.8-Flash-Next IQ3_S 双分片。来源及文件哈希来自固定版 setup.py；使用前确认模型自身许可和访问条件。源仓库：
+示例使用 Qwen3.8-Flash-Next IQ3_S。下载地址和校验值取自原版 `setup.py`，请先在模型页面确认许可和访问条件。
 https://huggingface.co/ISTA-DASLab/Qwen3.8-Flash-Next-GSQ-RCO-GGUF/tree/ed59f92082b1e93c0e96d60a8b11aab089b52f09/IQ3_S
 
 | 分片 | 字节数 | SHA256 |
@@ -82,7 +84,7 @@ https://huggingface.co/ISTA-DASLab/Qwen3.8-Flash-Next-GSQ-RCO-GGUF/tree/ed59f920
 | 00001 | 54817524224 | 4c1eb2ceb4915e1192f4f386021897bde56a97f40a0bb78bb86465e0f7d2aca3 |
 | 00002 | 28800138432 | 316b46f3a2dbd68c900f43136ab9449f9dcc3725dfd8c794847c204bc161e113 |
 
-两文件合计83.62 GB（十进制），另预留 pack、编译目录和模型缓存空间。两分片须同一目录。以下命令仅为用户主动获取的示例，发布源码不包含模型。
+两个分片共 83.62 GB，必须保存在同一目录。请为权重打包、编译和模型缓存另留磁盘空间。
 
 ```bash
 mkdir -p models/iq3_s
@@ -99,7 +101,9 @@ python -m pip install -r requirements.txt
 python tools/iq_pack.py --gguf "models/iq3_s/$MODEL-00001-of-00002.gguf" --out packs/iq3_s
 ```
 
-iq_pack 会读取全部分片，生成 dense.bin、index.txt、native_experts.txt、tokenizer 等。默认直接从 GGUF 读取专家，不复制整个模型；没有需要时不要添加 --experts-bin 或 --compat-bf16。若复用已校验的 pack，确认其来自同一模型分片。可选 expert-profile 用于缓存热启动；严格复现历史实验需从同一固定 Strata 原版取得 data/expert-profile.bin 并指定，历史哈希 8f59b4aa8873209dff11c11e37bcda9529a1335b724a1afeea37bf6388975baf。该文件未包含在本仓库中。
+`iq_pack` 读取两个分片，生成 `dense.bin`、`index.txt`、`native_experts.txt` 和分词器等文件。引擎默认从 GGUF 读取专家权重，因此无需再复制整个模型。常规打包请省略 `--experts-bin` 和 `--compat-bf16`。复用已有文件时，请确认它们来自相同的分片。
+
+如需复现实验中的缓存预热方式，请从[本次移植所用的 Strata 版本](https://github.com/Niko1221/Strata/commit/9de04cd44e927a9a3df6bbc0e94fc1be8b844ba4)取得 `data/expert-profile.bin` 并通过 `--expert-profile` 指定路径。该文件未随仓库提供，其 SHA-256 为 `8f59b4aa8873209dff11c11e37bcda9529a1335b724a1afeea37bf6388975baf`。
 
 ## 5. 首次单卡推理
 
@@ -114,7 +118,11 @@ python tools/ppu_text_prompt.py \
 
 ### 5.2 设备选择
 
-只有管理员明确分配、且当前空闲的卡可以使用。先使用宿主 PPU-SMI 查询自己的设备索引、UUID、PCI 地址、显存及计算进程；容器/运行时编号与宿主物理编号可能不同。下面三个变量必须由实际核验结果填写，不使用本项目测试机上的固定编号。脚本在启动前双次确认空闲和物理映射，再设置 HGGC_VISIBLE_DEVICES 为单一 UUID，用运行时确认仅逻辑0且 PCI 一致。任何不匹配都停止。该模型固定缓存请求15000，实际约37 GiB专家缓存；空闲至少40 GiB只是门槛，仍需满足全部运行内存和显存条件。建议使用已验证的96 GiB卡。
+请用宿主机的 PPU-SMI 查看已分配给你的卡，确认没有计算进程，再把卡号、UUID 和 PCI 地址填入下面三个变量。宿主机卡号可能与运行时编号不同。
+
+脚本会两次检查设备身份和空闲状态，再用 `HGGC_VISIBLE_DEVICES` 指定单个 UUID。运行时应只看到逻辑卡 0，且 PCI 地址应与宿主机记录一致。检查失败时脚本会停止。
+
+示例将 `--expert-cache` 设为 15000，实际专家缓存约占 37 GiB。脚本要求至少有 40 GiB 空闲显存，加载模型和运行时还需要额外的显存及主机内存。我们使用的是 96 GiB 卡。
 
 ```bash
 export PPU_INDEX="REPLACE_WITH_ASSIGNED_HOST_INDEX"
@@ -129,7 +137,9 @@ python tools/run_ppu_smoke.py \
 # 确认命令及设备范围后去掉 --dry-run；可选添加 --expert-profile /path/to/expert-profile.bin。
 ```
 
-实际引擎参数包括 --max-context 4096 --max-new 16 --expert-cache 15000 --vram-reserve-mib 4096 --prefill 64 --spec 2 --greedy --stats。不会开启真实 MTP 或视觉。若用于脚本的 Python 缺少 ctypes，可通过 --identity-python 指定另一可用 Python（仅用于只读运行时身份检查）。不要给引擎再传 --gpu，因为在该版本中它会覆盖 UUID 可见性。保存命令、设备状态、stdout、stderr、退出码和全程耗时。首次仅短文本，不做长期服务或性能测试。
+脚本执行一次短文本推理，参数为 `--max-context 4096 --max-new 16 --expert-cache 15000 --vram-reserve-mib 4096 --prefill 64 --spec 2 --greedy --stats`。本例不加载 MTP 附加权重或视觉模块，也不启动服务。脚本会保存命令、设备状态、标准输出、错误日志、退出码和进程耗时。
+
+请勿额外传入 `--gpu`，该参数会覆盖按 UUID 设置的可见范围。如果当前 Python 缺少 `ctypes`，可用 `--identity-python` 指定另一个解释器，仅用于核对设备身份。
 
 ### 5.3 解码结果
 ```bash
@@ -137,7 +147,7 @@ python tools/ppu_text_prompt.py \
   --gguf "models/iq3_s/$MODEL-00001-of-00002.gguf" --pack packs/iq3_s \
   --decode runs/smoke-01/stdout.log
 ```
-日志应有 output token IDs、prefill/decode 计时、退出0。输出文本取决于实际模型与输入，不保证逐词复现不同实验提示。
+先确认退出码为 0，再查看日志中的输出 token 编号、预填充和解码时间。用上面的命令将编号还原为文本，检查回答是否与提示词相符。
 
 ## 6. 可选视觉构建（独立）
 
@@ -147,17 +157,13 @@ python3 tools/build_ppu.py --sdk "$PPU_SDK" --cmake-hgcc third_party/cmake-hgcc 
   --vision-source-dir ../llama.cpp-vision-ppu --build-dir build-vision-ppu --jobs 4
 ```
 
-脚本复制干净的 llama.cpp 到新目录，叠加 third_party/vision-hggc-overlay/llama.cpp（包含 GPU backend、clip.cpp），构建 strata-vision，保留原始 checkout。实际运行需单独获取并核验视觉 projector，并采用原版视觉协议。视觉与 MTP、多卡、全部量化格式的详细运行范例将在独立构建验收及 README 中进一步补充。初次文本验收不启动它们。
+脚本将 llama.cpp 复制到新目录，再用 `third_party/vision-hggc-overlay/llama.cpp` 中的后端和 `clip.cpp` 编译 `strata-vision`，原始源码保持不变。要运行图像推理，还需单独取得并校验视觉投影权重，按原版视觉协议传入图像。第 5 节的文本示例不会启动视觉编码器。
 
 ## 7. 常见问题
 
-- HG 编译器不可用：检查 SDK 版本、bin 路径、模块目录、C++17参数和工具链。
-- 找不到 MMQ 源：确认两套 third_party/ppu-mmq 目录仍完整，且 STRATA_GGML_DIR 对应固定 commit。
-- 模型 pack 失败：核对两分片字节数与 SHA256、Python依赖和磁盘空间，勿混用不同量化权重。
+- HG 编译器不可用：检查 SDK 版本、bin 路径、模块目录、C++17 参数和工具链。
+- 找不到 MMQ 源：确认两套 third_party/ppu-mmq 目录仍完整，且 STRATA_GGML_DIR 对应第 2 节指定的源码版本。
+- 模型 pack 失败：核对两分片字节数与 SHA256、Python 依赖和磁盘空间，勿混用不同量化权重。
 - 运行时映射无法确认、显存不足或已有进程：停止，不自动选择其他卡。
 - 运行库缺失：检查 LD_LIBRARY_PATH 与 SDK 文件，不用 CUDA 兼容库替代。
 - 退出非零：检查保存的 stderr、result.json，不自动重试。
-
-
-
-

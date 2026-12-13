@@ -1,39 +1,26 @@
 # Strata-PPU
 
-**面向平头哥 PPU ZW810E 的 Strata MoE 大模型推理引擎原生 HGGC 适配。**
-
 [English](README.md) | 简体中文
 
-Strata-PPU 基于开源 [Strata](https://github.com/Niko1221/Strata) 推理引擎，保留原有模型布局、推理算法和专家缓存机制，将运行时接口、计算算子及相关优化路径迁移至 PPU 原生 HGGC 技术体系。目前已在 ZW810E 上完成独立构建，并在 CUDA 兼容容器外跑通真实文本和视觉推理。
+Strata-PPU 让 [Strata](https://github.com/Niko1221/Strata) 在平头哥 ZW810E 上直接运行。你可以在 Linux 宿主机上直接编译引擎，沿用原有的模型文件和专家缓存策略生成文本、处理图像，无需启动 CUDA 兼容容器。
 
-> 已验证范围主要是 Linux 原生推理引擎，不代表原版所有桌面应用、平台、模型及硬件特有功能均已验证。
+首次部署请看[编译与运行指南](BUILD_PPU.md)。如果想了解移植过程，可以先读[技术报告](TECHNICAL_REPORT.zh-CN.md)，再按[源码改动清单](PPU_PORTING.md)查找具体实现。
 
-## 两条适配路线
+## 从容器到宿主机
 
-| 路线 | 实现方式 | 工作定位 |
-|---|---|---|
-| 容器内适配 | 利用平头哥提供的 CUDA 兼容工具链，保留 Strata 原本的 CUDA 编程接口，进行少量兼容性修改。 | 验证国产 PPU 平台部署的可行性。 |
-| **容器外原生适配** | **将 Strata 的 CUDA 接口、算子及相关优化机制迁移到 PPU 原生 HGGC 技术体系，完成脱离 CUDA 兼容容器的编译与推理。** | **本项目核心技术贡献。** |
+我们先在容器里使用平头哥提供的 CUDA 兼容工具链，保留 Strata 的 CUDA 接口，只调整了编译配置和少量调用。千问模型在单张 PPU 上生成回答后，我们开始把引擎移到宿主机上。
 
-本仓库以容器外原生适配源码为主，容器内结果用于说明前期部署可行性。项目保留 Strata 的模型格式、专家调度和推理逻辑，并逐项验证原版功能。
+这个仓库提供的是宿主机版源码。Sailify 和 cmake-hgcc 帮我们转换了常用接口和构建配置。其余工作主要集中在三处。
 
-## 核心技术工作
+- 编译和运行时，CMake 调用 HG 编译器，程序直接使用 HGGC 管理显存和执行流，调用 acBLAS 完成矩阵运算。
+- 计算专家输出时，我们改写了量化矩阵乘法（MMQ）、分块矩阵运算（WMMA）和融合算子，逐项检查舍入和累加顺序对结果的影响。
+- 调入专家权重时，引擎可以用 `hggcMemcpyBatchAsync` 批量提交复制任务。对于有先后依赖的内核，我们用设备信号控制何时可以提前加载权重、何时可以读取前一步的结果。
 
-- **原生构建与运行时接入：** HG 语言编译、CMake 构建适配、HGGC Runtime 和 acBLAS 原生链接。
-- **计算算子迁移：** 量化矩阵向量乘法、矩阵乘法、MoE 专家 gate/up/down 投影及融合算子；修复精度和累加顺序差异。
-- **优化机制适配：** 基于 hggcMemcpyBatchAsync 的批量 DMA、基于设备信号和依赖调度的 PDL 功能实现、HGGC WMMA 与 MMQ 路径，以及 CUDA cluster 相关选择操作的功能替代方案。
-- **推理引擎功能：** 专家缓存、计算图、KV 缓存调整、多卡切分、批处理、MTP 和原生视觉后端。
-- **可复现性验证：** 固定依赖版本，验证模型权重，提供设备选择保护、独立文本和视觉构建，以及正确性检测记录。
+## 单卡推理结果
 
-迁移过程中利用 Sailify 和 cmake-hgcc 辅助转换源码与构建配置，对不能直接转换的部分进行人工实现和数值验证。
+两组实验都使用 Qwen3.8-Flash-Next-GSQ-RCO-IQ3_S，每次生成 64 个 token。每种配置预热一次，随后测量三次，表中列出中位数。预填充表示处理输入的速度，解码表示生成回答的速度。
 
-详见[原生适配技术说明及具体源码位置](PPU_PORTING.md)。
-
-## PPU 实验结果
-
-测试模型为 Qwen3.8-Flash-Next-GSQ-RCO-IQ3_S。以下分别展示两条 PPU 适配路线的实验结果，不作跨硬件性能排名。各设置预热一次、正式测量三次，生成 64 个 token，报告中位数。
-
-### 容器内适配
+### 容器内的专家缓存实验
 
 | 专家缓存 | 输入 token 数 | 预填充（token/s） | 解码（token/s） |
 |---|---:|---:|---:|
@@ -46,7 +33,7 @@ Strata-PPU 基于开源 [Strata](https://github.com/Niko1221/Strata) 推理引�
 
 ### 容器外原生适配
 
-固定专家缓存为 19,523 个槽位（37.19 GiB）。
+专家缓存固定为 19,523 个槽位（37.19 GiB），每块最多处理 64 个输入 token。计算耗时仅包括预填充和解码。
 
 | 输入 token 数 | 预填充（token/s） | 解码（token/s） | 计算耗时（s） |
 |---:|---:|---:|---:|
@@ -54,17 +41,15 @@ Strata-PPU 基于开源 [Strata](https://github.com/Niko1221/Strata) 推理引�
 | 539 | 142.97 | 25.48 | 6.275 |
 | 2089 | 172.74 | 25.57 | 14.591 |
 
-以表中输入 2089 个 token 的原生配置为基准，对比预填充分块大小为 64 和 2048 个 token 时的推理表现。分块设为 2048 后，预填充吞吐量由 172.74 提高至 450.73 token/s，提升约 160.93%；解码吞吐量由 25.57 降至 25.02 token/s；预填充与解码的合计计算耗时由 14.591 秒缩短至 7.185 秒，降低约 50.76%。两组实验均生成了 64 个 token，输出的 token ID 序列逐位一致。
+输入 2089 个 token 时，我们把每次预填充处理的上限从 64 个 token 调到 2048 个。处理同一段输入，预填充速度从 172.74 提高到 450.73 token/s，增幅为 160.93%。解码速度略有下降，从 25.57 降到 25.02 token/s。两个阶段的合计耗时仍从 14.591 秒缩短到 7.185 秒，降幅为 50.76%。两种设置下生成的 64 个 token 逐一相同。
 
-[详细实验方法、完整统计数据及图表](benchmarks/README.md)。
-
-[Strata-PPU 技术报告](TECHNICAL_REPORT.zh-CN.md)
+[实验记录](benchmarks/README.md)还列出了首个 token 的等待时间、整个进程的耗时和每轮测量结果。
 
 ## 编译与运行
 
-已验证环境：Linux x86-64、PPU ZW810E、HGGC SDK 2.2.1-184ee6、GCC 10.2.1、CMake 3.26.5；建议 Python 3.10+。样例模型权重约 83.62 GB，另需预留 pack 和构建存储空间。SDK、驱动及模型需依据各自授权独立获取。
+测试使用 Linux x86-64、ZW810E、HGGC SDK 2.2.1-184ee6、GCC 10.2.1 和 CMake 3.26.5。建议使用 Python 3.10 或更高版本。两个模型分片共占 83.62 GB，编译和打包还需额外空间。请按各自许可另行获取 SDK、驱动和模型权重。
 
-安装 SDK 后，从仓库根目录执行：
+安装 SDK 后，在仓库根目录执行以下命令。
 
 ```bash
 git clone https://github.com/ggml-org/llama.cpp.git ../llama.cpp-pinned
@@ -82,15 +67,13 @@ python3 tools/build_ppu.py \
 # 核对配置后，去掉 --dry-run 正式构建。
 ```
 
-构建脚本使用新的构建目录，并在编译阶段屏蔽加速设备。模型获取、SHA-256 校验、CPU pack、分词、设备选择、首次推理及输出解码的完整流程见[编译与部署指南](BUILD_PPU.md)。仅使用明确分配且空闲的设备，运行前确认宿主与运行时编号映射。该指南也包含可选的原生视觉构建流程。原生版不采用上游 CUDA 自动安装流程。
+构建脚本会新建目录，并在编译期间隐藏加速卡。请按[部署指南](BUILD_PPU.md)校验模型、打包权重并准备输入，再确认运行时编号对应分配给你的空闲物理卡。原版的 CUDA 自动安装脚本不适用于此处的原生构建。
 
-## 功能验收与当前边界
+## 已测试的功能
 
-- 独立构建的文本和视觉程序已成功链接 HGGC/acBLAS，并在兼容容器外完成真实模型推理。
-- 已对照原版源码并验证 130 项可用测试路径。
-- 详见[独立构建与推理验收](VALIDATION.md)。
+我们在 Linux 上重新编译了文本引擎和视觉编码器，验证了原版测试中适用的 130 项，涉及计算图、缓存调整、双卡推理、批处理和多 token 预测等。桌面应用及其他平台未做同样的测试。
 
-当前已验证的是 Strata 的核心原生推理路径及明确范围内的功能。后续重点为原生性能调优和扩大真实模型覆盖。
+[测试记录](VALIDATION.md)区分了完整模型和小样例。例如，IQ3_S 使用完整权重生成了文字，NVFP4 和 Trellis/Gyro 则只检查了小样例的计算结果。
 
 ## 仓库结构
 
@@ -100,13 +83,15 @@ python3 tools/build_ppu.py \
 | [cmake/](cmake/)、[third_party/](third_party/) | 原生构建配置与已准备的第三方依赖 |
 | [tests/](tests/) | 正确性检测 |
 | [tools/](tools/) | 构建、模型校验与首次推理工具 |
-| [benchmarks/](benchmarks/) | 实验数据与功能验收矩阵 |
+| [benchmarks/](benchmarks/) | 实验数据和统计结果 |
 | [BUILD_PPU.md](BUILD_PPU.md) | 编译与部署指南 |
 | [PPU_PORTING.md](PPU_PORTING.md) | 原生适配技术说明 |
 | [RELEASE_SCOPE.md](RELEASE_SCOPE.md) | 源码及发布范围 |
 
 ## 致谢与许可
 
-本项目基于原版 Strata 提交 `9de04cd44e927a9a3df6bbc0e94fc1be8b844ba4`。原有推理算法和项目归属于上游作者。具体许可与第三方归属见 [LICENSE](LICENSE)、[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) 和 [licenses/](licenses/)。本项目不分发专有 SDK、模型权重或设备驱动。
+感谢 Niko1221 和其他贡献者开源 Strata。我们沿用了[原版引擎的推理算法](https://github.com/Niko1221/Strata/commit/9de04cd44e927a9a3df6bbc0e94fc1be8b844ba4)，将其中调用 CUDA 的部分改为使用平头哥 PPU 的原生接口。
 
-贡献方式及安全问题报告见 [CONTRIBUTING.md](CONTRIBUTING.md) 和 [SECURITY.md](SECURITY.md)。
+[项目许可证](LICENSE)保留了原作者的版权声明。若要分发修改后的代码，请一并查阅[第三方组件说明](THIRD_PARTY_NOTICES.md)和[各组件的许可条款](licenses/)。
+
+提交改动请参阅[贡献指南](CONTRIBUTING.md)，报告安全问题请使用[安全说明](SECURITY.md)中的私下联系渠道。

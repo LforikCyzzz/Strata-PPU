@@ -1,16 +1,17 @@
 # Contributing to Strata-PPU
 
-Strata-PPU implements the native HGGC port of the upstream Strata inference engine. Please keep contributions focused on the PPU port. General upstream issues belong in [upstream Strata](https://github.com/Niko1221/Strata).
+Use this repository for changes specific to the PPU port. If you can reproduce the same issue in unmodified Strata, please report it to [Strata](https://github.com/Niko1221/Strata).
 
-## Before changing code
+## Reproduce the problem
 
-- Read [PPU_PORTING.md](PPU_PORTING.md), [BUILD_PPU.md](BUILD_PPU.md), and [RELEASE_SCOPE.md](RELEASE_SCOPE.md).
-- Preserve upstream attribution and keep changes to third-party code identifiable.
-- Reproduce the issue with the smallest practical test. Distinguish confirmed runtime observations from static analysis.
-- Do not execute accelerator tests on devices not allocated to you. Verify identity and availability before running.
+Check the [source map](PPU_PORTING.md), [build instructions](BUILD_PPU.md) and [tested revisions](RELEASE_SCOPE.md). Reduce the problem to a small test case and explain what you expected and what happened. If you found the issue by reading code, say which parts you have been able to test.
 
-## Submit evidence
+Run device tests only on idle hardware assigned to you. Confirm the physical card and runtime mapping first.
 
-Explain the problem, the proposed change, the build environment, and the exact tests executed. Include numerical/reference checks and output parity when relevant. Report failed and unrun tests as well as passes. Performance claims should identify the device, SDK, model, cache, input/output lengths, warm-up and repetition counts, and actual dispatch paths; use [benchmark documentation](benchmarks/README.md) for the existing experimental approach.
+## Send a patch
 
-Remove credentials, private paths, model weights, logs containing private prompts, and personal information before sharing evidence. AI-assisted contributions still require human review and verifiable evidence.
+Explain how your change fixes the problem. List the build environment, commands and tests, including any failures or tests you skipped. For numerical changes, include the reference values and the observed differences. For generation changes, compare output token IDs.
+
+For timing results, follow the [benchmark method](benchmarks/README.md). Record the card, SDK, model, cache size, prompt and output lengths, warm-ups, repetitions and kernels that actually ran.
+
+Keep copyright notices and identify changes to third-party files. Review any AI-generated changes yourself and verify the results. Remove credentials, personal details, private paths, model weights and sensitive prompts from attachments and logs.
