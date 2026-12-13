@@ -124,7 +124,7 @@ python tools/ppu_text_prompt.py \
 
 脚本会两次检查设备身份和空闲状态，再用 `HGGC_VISIBLE_DEVICES` 指定单个 UUID。运行时应只看到逻辑卡 0，且 PCI 地址应与宿主机记录一致。检查失败时脚本会停止。
 
-本例在显存容量为 96 GiB 的卡上测试，`--expert-cache` 设为 15000 时，专家缓存实际占用约 37 GiB。脚本要求空闲显存至少为 40 GiB。该数值仅为启动检查的下限，模型加载和推理还需要额外的显存及主机内存。
+本例使用显存容量为 96 GiB 的 PPU。将 `--expert-cache` 设为 15000 时，专家缓存实际占用约 37 GiB 显存。启动脚本要求设备至少有 40 GiB 空闲显存，部署时还需为模型加载和推理预留显存及主机内存。
 
 ```bash
 export PPU_INDEX="REPLACE_WITH_ASSIGNED_HOST_INDEX"

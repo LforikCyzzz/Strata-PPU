@@ -21,6 +21,12 @@ Use these revision identifiers to retrieve the exact source versions used in the
 - Trellis reference: `f62fdead0` (agentionai/llama.cpp)
 - Native SDK tested: `2.2.1-184ee6`
 
+## Tested source snapshot
+
+The [build and inference tests](VALIDATION.md) used a snapshot of 1,610 files, excluding model weights and private logs. The SHA-256 digest below identifies the file manifest for that snapshot, before later documentation edits. To check a copy of the original manifest, compare its SHA-256 digest with this value.
+
+`37166d86f27489cd092ad84a95ea7ac05ebee6bf552819118b4c77bd03ed51d7`
+
 ## Building from these sources
 
 Install the PPU SDK separately and check out the llama.cpp revision above. The repository includes cmake-hgcc. If you move the MMQ sources, set `STRATA_HGGC_MMQ_BASE_DIR` and `STRATA_HGGC_MMQ_DIR` to their new locations. The [build guide](BUILD_PPU.md) explains how to build the text engine and apply the vision changes to a separate copy of llama.cpp.
