@@ -42,7 +42,10 @@ def main():
     p.add_argument("--dry-run", action="store_true", help="Print commands; do not create or build anything.")
     p.add_argument("--vision", action="store_true", help="Build the separate vision encoder.")
     p.add_argument("--vision-source-dir", type=Path, help="New directory for the llama.cpp vision overlay.")
+    p.add_argument("--tests", action="store_true", help="Enable test targets for the text engine; build them separately.")
     a = p.parse_args()
+    if a.tests and a.vision:
+        p.error("--tests is only available for the text engine")
     if a.jobs < 1:
         p.error("--jobs must be positive")
     sdk, modules, llama, build = [x.resolve() for x in (a.sdk, a.cmake_hgcc, a.llama_dir, a.build_dir)]
@@ -78,7 +81,7 @@ def main():
         require(mmq / "mmq-trellis/gpu", "Trellis MMQ")
         opts = ["-DSTRATA_ENABLE_CUDA=ON", "-DSTRATA_ENABLE_HIP=OFF",
                 "-DSTRATA_ENABLE_SYCL=OFF", "-DSTRATA_HIP_GFX906=OFF",
-                "-DSTRATA_BUILD_TESTS=OFF", "-DSTRATA_BUILD_CONVERSATION_TESTS=OFF",
+                "-DSTRATA_BUILD_TESTS=" + ("ON" if a.tests else "OFF"), "-DSTRATA_BUILD_CONVERSATION_TESTS=OFF",
                 "-DSTRATA_PORTABLE=OFF", "-DSTRATA_NATIVE_EXPERTS=ON",
                 "-DSTRATA_PREFILL_MMQ=OFF", "-DSTRATA_MMQ_TAB=ON",
                 "-DSTRATA_MMQ_KQUANTS=ON", "-DSTRATA_MMQ_TQ_OVERLAY=ON",

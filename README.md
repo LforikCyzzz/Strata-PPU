@@ -41,7 +41,7 @@ We fixed the expert cache at 19,523 slots (37.19 GiB) and used 64-token prefill 
 | 539 | 142.97 | 25.48 | 6.275 |
 | 2089 | 172.74 | 25.57 | 14.591 |
 
-For the 2,089-token prompt, increasing the prefill chunk size from 64 to 2,048 tokens cut combined prefill and decode time from 14.591 to 7.185 seconds (50.76%). Prefill throughput rose from 172.74 to 450.73 tokens/s (160.93%), while decode throughput fell slightly from 25.57 to 25.02 tokens/s. Both chunk sizes produced the same sequence of 64 token IDs.
+For the 2,089-token prompt, increasing the prefill chunk size from 64 to 2,048 tokens cut combined prefill and decode time from 14.591 to 7.185 seconds (50.76%). Prefill throughput rose from 172.74 to 450.73 tokens/s (160.93%), while decode throughput fell slightly from 25.57 to 25.02 tokens/s. All eight recorded runs across both chunk sizes, including warm-ups, returned the same 64 IDs. See the [input and output IDs](benchmarks/tokens/) and [replay instructions](benchmarks/README.md#native-replay). Greedy decoding can still diverge on a repeat run.
 
 The [benchmark tables and trial logs](benchmarks/README.md) include time to first token and total process time.
 
@@ -71,7 +71,7 @@ The script uses a fresh build directory and hides accelerators during compilatio
 
 ## Test coverage
 
-After rebuilding the Linux text engine and vision encoder, we ran 130 applicable upstream tests. These covered graph execution, cache resizing, two-card inference, batching and multi-token prediction. The tests excluded desktop applications and other platforms.
+The [historical inventory](benchmarks/validation_inventory.csv) records a working path for 130 of 146 checks. This total includes synthetic cases and separate reference builds. See [test prerequisites](VALIDATION.md#test-inventory). These covered graph execution, cache resizing, two-card inference, batching and multi-token prediction. The tests excluded desktop applications and other platforms.
 
 The [test record](VALIDATION.md) distinguishes full IQ3_S inference from small numerical tests for formats such as NVFP4 and Trellis/Gyro.
 

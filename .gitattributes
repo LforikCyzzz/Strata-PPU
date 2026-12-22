@@ -27,3 +27,5 @@ docker/compose/* text eol=lf
 *.plist text eol=lf
 
 **/SHA256SUMS text eol=lf
+third_party/cmake-hgcc/** text eol=lf
+benchmarks/tokens/** -text

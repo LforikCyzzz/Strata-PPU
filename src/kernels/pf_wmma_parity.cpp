@@ -17,6 +17,8 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cctype>
+#include <string>
 #include <cstring>
 #include <random>
 #include <vector>
@@ -151,10 +153,35 @@ int run(int ty, int n_out, int K, std::mt19937& rng, bool narrow = false) {
 }  // namespace
 
 int main() {
-    // every sm_70+ card in one process, in turn: a layer split launches the tiles on its second card after the first
+    // Verify the single visible device before creating a context or allocating memory.
+    const auto normalize = [](const char* p) -> std::string {
+        if (!p) return {};
+        if (std::strlen(p) == 16 && std::strncmp(p, "0000", 4) == 0) p += 4;
+        if (std::strlen(p) != 12) return {};
+        std::string bdf(p);
+        for (size_t i = 0; i < bdf.size(); ++i) {
+            if (i == 4 || i == 7 || i == 10) {
+                if (p[i] != (i == 10 ? '.' : ':')) return {};
+            } else {
+                if (!std::isxdigit(static_cast<unsigned char>(p[i]))) return {};
+                bdf[i] = static_cast<char>(std::tolower(static_cast<unsigned char>(p[i])));
+            }
+        }
+        if (p[8] > '1' || p[11] > '7') return {};
+        return bdf;
+    };
+    const auto expected = normalize(std::getenv("STRATA_EXPECTED_PCI"));
+    if (expected.empty()) {
+        std::fprintf(stderr, "pf_wmma_parity: set STRATA_EXPECTED_PCI to the assigned PCI address; skipped\n");
+        return 77;
+    }
     int n_dev = 0, ran = 0, fails = 0;
-    hggcGetDeviceCount(&n_dev);
-    char pci[32]{}; if(n_dev!=1 || hggcDeviceGetPCIBusId(pci,sizeof pci,0)!=hggcSuccess || std::strcmp(pci,"0000:26:00.0")!=0) {std::fprintf(stderr,"restricted PPU 13 mapping not verified\n");return 3;}
+    char pci[32]{};
+    if (hggcGetDeviceCount(&n_dev) != hggcSuccess || n_dev != 1 ||
+        hggcDeviceGetPCIBusId(pci, sizeof pci, 0) != hggcSuccess || normalize(pci) != expected) {
+        std::fprintf(stderr, "Expected exactly one visible PPU at %s\n", expected.c_str());
+        return 3;
+    }
     for (int dev = 0; dev < n_dev; ++dev) {
         int major = 0;
         hggcDeviceGetAttribute(&major, hggcDevAttrComputeCapabilityMajor, dev);

@@ -73,7 +73,12 @@ int main(int argc, char** argv) {
 #endif
         std::printf("  multiprocessors     %d\n", d.multi_processor_count);
         std::printf("  VRAM total / free   %s / %s\n", human(d.total_bytes).c_str(), human(d.free_bytes).c_str());
+#if defined(STRATA_PPU_COMPAT_VERSIONS)
+        std::printf("  CUDA compatibility (driver / runtime) %d / %d (not installed PPU versions)\n",
+                    d.driver_version, d.runtime_version);
+#else
         std::printf("  driver / runtime    %d / %d\n", d.driver_version, d.runtime_version);
+#endif
 #if defined(STRATA_USE_HIP) && defined(_WIN32)
         // #468 #461: which HIP runtime this process loaded - the one beside the exe, or an AMD driver's System32 copy
         if (HMODULE h = GetModuleHandleA("amdhip64_7.dll")) {

@@ -309,6 +309,9 @@ if(STRATA_ENABLE_CUDA OR STRATA_ENABLE_HIP)
 
   add_executable(strata-device src/core/device_main.cpp)
   target_link_libraries(strata-device PRIVATE strata_core)
+  if(_strata_hggc)
+    target_compile_definitions(strata-device PRIVATE STRATA_PPU_COMPAT_VERSIONS=1)
+  endif()
 
   add_executable(strata-load src/core/load_main.cpp)
   target_link_libraries(strata-load PRIVATE strata_core strata_kernels)
@@ -873,7 +876,7 @@ if(STRATA_ENABLE_CUDA OR STRATA_ENABLE_HIP)
   target_include_directories(iq_parity PRIVATE ${_strata_gpu_include_directories})
   target_link_libraries(iq_parity PRIVATE strata_kernels ${_strata_gpu_runtime_target})
   # TODO 24: the i-quant fixtures are generated, not shipped.  tools/iq_fixture.py needs python3 + numpy
-  # and the repository's vendored gguf-py (no pip installs); it writes deterministic fixtures into the
+  # and gguf-py from the configured llama.cpp checkout (no pip installs); it writes deterministic fixtures into the
   # BUILD directory (the source tree is not touched).  The CTest fixture makes generation-to-test order
   # explicit even under parallel execution; a fixture-generation failure fails iq_parity with it.
   find_package(Python3 COMPONENTS Interpreter QUIET)
@@ -904,16 +907,17 @@ if(STRATA_ENABLE_CUDA OR STRATA_ENABLE_HIP)
   endforeach()
   if(NOT _iq_python STREQUAL "")
     add_test(NAME iq_parity_fixtures
-             COMMAND ${_iq_python} ${CMAKE_CURRENT_SOURCE_DIR}/tools/iq_fixture.py
+             COMMAND ${CMAKE_COMMAND} -E env "STRATA_GGML_DIR=${STRATA_GGML_DIR}"
+                     ${_iq_python} ${CMAKE_CURRENT_SOURCE_DIR}/tools/iq_fixture.py
                      --out ${CMAKE_CURRENT_BINARY_DIR}/iq_fixture)
-    # exit 3: numpy or the vendored gguf-py is missing (a trimmed third_party) - a skip, not a failure
-    set_tests_properties(iq_parity_fixtures PROPERTIES FIXTURES_SETUP iq_fixture_data SKIP_RETURN_CODE 3)
+    # A missing Python dependency must fail setup rather than silently skip numeric checks.
+    set_tests_properties(iq_parity_fixtures PROPERTIES FIXTURES_SETUP iq_fixture_data)
     add_test(NAME iq_parity COMMAND iq_parity ${CMAKE_CURRENT_BINARY_DIR}/iq_fixture)
     set_tests_properties(iq_parity PROPERTIES FIXTURES_REQUIRED iq_fixture_data SKIP_RETURN_CODE 3)
   else()
     message(STATUS "STRATA tests: no python3 with numpy was found (the configured interpreter and .venv "
                    "were probed) - the iq_parity fixtures and its test are not registered; the fixtures "
-                   "need python3 with numpy and the repository's vendored gguf-py")
+                   "need python3 with numpy and gguf-py from the configured llama.cpp checkout")
   endif()
   if(STRATA_ENABLE_CUDA)
     # native_mmvq's multi_exact contract, bitwise: a T-column call against T single-column calls on the same Q8_1
@@ -973,6 +977,9 @@ if(STRATA_ENABLE_CUDA OR STRATA_ENABLE_HIP)
     add_executable(dma_batch_parity tests/core/dma_batch_parity.cu)
     target_include_directories(dma_batch_parity PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
     target_link_libraries(dma_batch_parity PRIVATE ${_strata_gpu_runtime_target})
+    if(_strata_hggc)
+      target_link_libraries(dma_batch_parity PRIVATE strata_core)
+    endif()
     add_test(NAME dma_batch_parity COMMAND dma_batch_parity)
     set_tests_properties(dma_batch_parity PROPERTIES TIMEOUT 120)
     if(WIN32)
@@ -1026,7 +1033,12 @@ if(STRATA_ENABLE_CUDA OR STRATA_ENABLE_HIP)
     add_executable(pf_wmma_parity src/kernels/pf_wmma_parity.cpp)
     target_include_directories(pf_wmma_parity PRIVATE ${_strata_gpu_include_directories})
     target_link_libraries(pf_wmma_parity PRIVATE strata_kernels ${_strata_gpu_runtime_target})
-    add_test(NAME pf_wmma_parity COMMAND pf_wmma_parity)
+    if(_strata_hggc AND Python3_Interpreter_FOUND AND Python3_VERSION VERSION_GREATER_EQUAL 3.8)
+      add_test(NAME pf_wmma_parity COMMAND "${Python3_EXECUTABLE}" -B
+        "${CMAKE_CURRENT_SOURCE_DIR}/tools/ppu_device.py" $<TARGET_FILE:pf_wmma_parity>)
+    else()
+      add_test(NAME pf_wmma_parity COMMAND pf_wmma_parity)
+    endif()
     set_tests_properties(pf_wmma_parity PROPERTIES SKIP_RETURN_CODE 77)
   endif()
   add_executable(shared_expert_parity src/kernels/shared_expert_parity.cpp)
@@ -1232,9 +1244,17 @@ if(STRATA_ENABLE_CUDA OR STRATA_ENABLE_HIP)
   target_link_libraries(ple_parity PRIVATE strata_kernels ${_strata_gpu_runtime_target})
   set(STRATA_PLE_FIXTURE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/bench/micro" CACHE PATH
       "Directory containing required ple_in.bin and ple_out.bin parity fixtures")
+  set(STRATA_PLE_PACK "" CACHE PATH "Dense pack matching the PLE reference capture")
+  set(STRATA_PLE_GGUF "$ENV{STRATA_PLE_GGUF}" CACHE FILEPATH "Matching PLE GGUF shard")
   add_test(NAME ple_parity COMMAND ple_parity --selftest
-    --in "${STRATA_PLE_FIXTURE_DIR}/ple_in.bin" --out "${STRATA_PLE_FIXTURE_DIR}/ple_out.bin"
-    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+    --pack "${STRATA_PLE_PACK}" --gguf "${STRATA_PLE_GGUF}"
+    --in "${STRATA_PLE_FIXTURE_DIR}/ple_in.bin" --out "${STRATA_PLE_FIXTURE_DIR}/ple_out.bin")
+  if(NOT EXISTS "${STRATA_PLE_FIXTURE_DIR}/ple_in.bin" OR
+     NOT EXISTS "${STRATA_PLE_FIXTURE_DIR}/ple_out.bin" OR
+     NOT EXISTS "${STRATA_PLE_PACK}/dense.bin" OR NOT EXISTS "${STRATA_PLE_GGUF}")
+    message(STATUS "ple_parity disabled: supply STRATA_PLE_FIXTURE_DIR, STRATA_PLE_PACK and STRATA_PLE_GGUF")
+    set_tests_properties(ple_parity PROPERTIES DISABLED TRUE)
+  endif()
 
   # Plan v0.3 P7: INT8 KV storage vs a host reference and vs the FP16 path (GPU, synthetic, no model).
   add_executable(kv_q8_parity src/kernels/kv_q8_parity.cpp)
@@ -2059,19 +2079,29 @@ if(STRATA_BUILD_TESTS)
   endif()
 
   if(STRATA_NATIVE_EXPERTS)
-    # APR port: a Hadamard-folded trellis expert (TQ2_T / TQK6 / TQK7) on the CPU path vs llama.cpp's graph for the
-    # same weights (synthetic; needs STRATA_GGML_DIR = a ggml with the trellis types, else it reports and fails)
-    add_executable(native_hadamard_test src/kernels/cpu/native_hadamard_test.cpp)
-    target_link_libraries(native_hadamard_test PRIVATE strata_kernels_cpu strata_artifact)
-    add_test(NAME native_hadamard_test COMMAND native_hadamard_test)
-    set_tests_properties(native_hadamard_test PROPERTIES TIMEOUT 300)
-    # the CPU trellis kernels (tq_cpu.hpp): AVX2 / AVX-512 vs the scalar kernel bit for bit, vs ggml-cpu's vec_dot
-    # and to_float, plain and with the Hadamard rotation; `tq_cpu_parity --bench` is the micro-benchmark
-    add_executable(tq_cpu_parity src/kernels/cpu/tq_cpu_parity.cpp)
-    target_link_libraries(tq_cpu_parity PRIVATE strata_kernels_cpu)
-    add_test(NAME tq_cpu_parity COMMAND tq_cpu_parity)
-    add_test(NAME tq_cpu_parity_avx2 COMMAND ${CMAKE_COMMAND} -E env STRATA_FORCE_AVX2=1 $<TARGET_FILE:tq_cpu_parity>)
-    set_tests_properties(tq_cpu_parity tq_cpu_parity_avx2 PROPERTIES TIMEOUT 300)
+    # The PPU MMQ overlay does not add these types to the linked CPU ggml.
+    set(_tq_header "${STRATA_GGML_DIR}/ggml/include/ggml.h")
+    set(_tq_types "")
+    if(STRATA_GGML_DIR AND EXISTS "${_tq_header}")
+      file(STRINGS "${_tq_header}" _tq_types REGEX "GGML_TYPE_(TQ2_T|TQK6|TQK7)[ ]*=")
+    endif()
+    if(_tq_types MATCHES "GGML_TYPE_TQ2_T *=[ ]*144," AND
+       _tq_types MATCHES "GGML_TYPE_TQK6 *=[ ]*145," AND
+       _tq_types MATCHES "GGML_TYPE_TQK7 *=[ ]*146,")
+      add_executable(native_hadamard_test src/kernels/cpu/native_hadamard_test.cpp)
+      target_link_libraries(native_hadamard_test PRIVATE strata_kernels_cpu strata_artifact)
+      add_test(NAME native_hadamard_test COMMAND native_hadamard_test)
+      set_tests_properties(native_hadamard_test PROPERTIES TIMEOUT 300)
+      # the CPU trellis kernels (tq_cpu.hpp): AVX2 / AVX-512 vs the scalar kernel bit for bit, vs ggml-cpu's vec_dot
+      # and to_float, plain and with the Hadamard rotation; `tq_cpu_parity --bench` is the micro-benchmark
+      add_executable(tq_cpu_parity src/kernels/cpu/tq_cpu_parity.cpp)
+      target_link_libraries(tq_cpu_parity PRIVATE strata_kernels_cpu)
+      add_test(NAME tq_cpu_parity COMMAND tq_cpu_parity)
+      add_test(NAME tq_cpu_parity_avx2 COMMAND ${CMAKE_COMMAND} -E env STRATA_FORCE_AVX2=1 $<TARGET_FILE:tq_cpu_parity>)
+      set_tests_properties(tq_cpu_parity tq_cpu_parity_avx2 PROPERTIES TIMEOUT 300)
+    else()
+      message(STATUS "Skipping native_hadamard_test and both tq_cpu_parity tests: CPU ggml lacks required Trellis type IDs")
+    endif()
   endif()
 
   add_executable(expert_parity src/kernels/cpu/expert_parity.cpp)

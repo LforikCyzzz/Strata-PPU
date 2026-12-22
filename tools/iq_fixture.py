@@ -13,17 +13,18 @@ published quantizer in gguf-py (it dequantizes only), so each block combines san
 (written at the layout's scale offsets, see SCALE_OFFSETS below) with seeded index/sub-scale bytes - the
 dequantized reference covers real codebook values either way, which is what the parity compares.
 
-Dependencies: python3 and numpy, plus the repository's VENDORED gguf-py (third_party/llama.cpp/gguf-py -
-no pip install; it is put on sys.path relative to this file).  Q2_0 is this repository's own format
+Dependencies: python3, numpy and gguf-py from the configured llama.cpp checkout.
+Q2_0 is this repository's own format
 (GGML type 42, which gguf-py does not carry): its codec comes from tools/gguf_writer.py.
 
 The kernel ids in the .bin headers are the repo's i-quant dispatch table (iq_kernels.cu is_iq /
-iq_row_bytes) and match the vendored gguf-py's enum ids one for one - the layout table below is the
+iq_row_bytes) and match the pinned gguf-py's enum ids one for one - the layout table below is the
 same GGML_QUANT_SIZES both sides compile in.
 """
 from __future__ import annotations
 
 import argparse
+import os
 import struct
 import sys
 from pathlib import Path
@@ -31,27 +32,29 @@ from pathlib import Path
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "third_party" / "llama.cpp" / "gguf-py"))
+configured = os.environ.get("STRATA_GGML_DIR")
+roots = [Path(configured)] if configured else [ROOT.parent / "llama.cpp-pinned", ROOT / "third_party" / "llama.cpp"]
+for root in roots:
+    if (root / "gguf-py" / "gguf" / "__init__.py").is_file():
+        sys.path.insert(0, str(root / "gguf-py"))
+        break
+else:
+    sys.exit("iq_fixture: missing gguf-py, set STRATA_GGML_DIR to the pinned llama.cpp checkout")
 sys.path.insert(0, str(ROOT / "tools"))
 
 try:
     import gguf
     from gguf.quants import dequantize as gguf_dequantize
     from gguf_writer import dequantize_q2_0, quantize_q2_0
-except ImportError as e:  # a missing numpy or vendored gguf-py must be explicit, not a traceback
-    sys.stderr.write(f"iq_fixture: missing dependency: {e}\n"
-                     "numpy and the repository's vendored gguf-py (third_party/llama.cpp/gguf-py) are "
-                     "required.  The vendored copy comes with setup's llama.cpp download (the pinned "
-                     "LLAMA_CPP_COMMIT zip); on a fresh checkout run setup once, or fetch that zip and "
-                     "unpack its gguf-py there.\n")
-    sys.exit(3)
+except ImportError as e:
+    sys.exit(f"iq_fixture: cannot load dependencies from {root / 'gguf-py'}: {e}")
 
 QT = gguf.GGMLQuantizationType
 # name -> (block values, block bytes, the fp16 scale offsets inside a block).  The layouts mirror
 # gguf-py's dequantize_blocks implementations: every one of these formats keeps its half-precision
 # scale(s) at fixed offsets (IQ*_X*: offset 0; Q3_K: after the 32-byte hmask, 64-byte qs and the
 # 12 scale bytes) - the rest of the block is indices and sub-scales, which are seeded random bytes.
-LAYOUT = {   # (block values, block bytes) == the vendored gguf-py's GGML_QUANT_SIZES == the kernels' sizes
+LAYOUT = {   # (block values, block bytes) == the pinned gguf-py's GGML_QUANT_SIZES == the kernels' sizes
     "IQ2_XXS": (256,  66),
     "IQ2_XS":  (256,  74),
     "IQ2_S":   (256,  82),

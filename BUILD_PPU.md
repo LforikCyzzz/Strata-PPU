@@ -47,6 +47,11 @@ python3 tools/build_ppu.py \
   --llama-dir ../llama.cpp-pinned --build-dir build-ppu --jobs 4
 ```
 
+默认只构建推理引擎。要复核结果，请按[测试说明](VALIDATION.md#test-inventory)另建测试目录。以下两项还需要准备数据或单独编译。
+
+- [PLE 测试](VALIDATION.md#ple-reference-inputs)用第二个模型分片核对查找表。运行 `python3 tools/ple_fixture.py --out build-check/ple-synthetic` 可生成计算模块的测试权重、输入和参考输出。生成的 `dense.bin` 仅用于测试，不能覆盖推理模型包中的同名文件。
+- [Trellis 测试](VALIDATION.md#trellis-cpu-reference)需要单独的 CPU 参考库。请在另一个目录检出 `agentionai/llama.cpp` 的 `f62fdead0` 版本，保留原生引擎使用的 llama.cpp。
+
 构建脚本要求使用新目录。脚本打印编译命令后，通过 `HGGC_VISIBLE_DEVICES=-1` 隐藏设备，编译期间不执行推理或测试。若仅需生成构建文件，可添加 `--configure-only`，随后在相同环境中执行 `cmake --build build-ppu --target strata -j4`。
 
 构建配置沿用原版选项名 `STRATA_ENABLE_CUDA=ON`。启用该选项后，CMake 使用 HG 编译 .cu 文件并链接 HGGC。主机代码使用 C++17，批量 DMA、MMQ、WMMA 和融合算子的代码随源码提供。
@@ -105,7 +110,11 @@ python tools/iq_pack.py --gguf "models/iq3_s/$MODEL-00001-of-00002.gguf" --out p
 
 `iq_pack` 读取两个分片，生成 `dense.bin`、`index.txt`、`native_experts.txt` 和分词器等文件。引擎默认从 GGUF 读取专家权重，因此无需再复制整个模型。常规打包请省略 `--experts-bin` 和 `--compat-bf16`。复用已有文件时，请确认它们来自相同的分片。
 
-如需复现实验中的缓存预热方式，请从[本次移植所用的 Strata 版本](https://github.com/Niko1221/Strata/commit/9de04cd44e927a9a3df6bbc0e94fc1be8b844ba4)取得 `data/expert-profile.bin` 并通过 `--expert-profile` 指定路径。该文件未随仓库提供，其 SHA-256 为 `8f59b4aa8873209dff11c11e37bcda9529a1335b724a1afeea37bf6388975baf`。
+本指南的 IQ3_S 模型在解码时需要用专家画像建立驻留表，缺少画像时引擎会退出。请从[本次移植所用的 Strata 版本](https://github.com/Niko1221/Strata/commit/9de04cd44e927a9a3df6bbc0e94fc1be8b844ba4)取得 `data/expert-profile.bin`，在本地保留相同的相对路径，并通过 `--expert-profile` 指定路径。该文件未随仓库提供。下载后先校验文件。
+
+```bash
+echo '8f59b4aa8873209dff11c11e37bcda9529a1335b724a1afeea37bf6388975baf  data/expert-profile.bin' | sha256sum -c -
+```
 
 ## 5. 首次单卡推理
 
@@ -120,28 +129,33 @@ python tools/ppu_text_prompt.py \
 
 ### 5.2 设备选择
 
-在宿主机上使用 PPU-SMI 查询已分配的设备，确认无计算进程后，将卡号、UUID 和 PCI 地址分别填入以下变量。宿主机卡号可能与运行时编号不同。
-
-脚本会两次检查设备身份和空闲状态，再用 `HGGC_VISIBLE_DEVICES` 指定单个 UUID。运行时应只看到逻辑卡 0，且 PCI 地址应与宿主机记录一致。检查失败时脚本会停止。
+用 PPU-SMI 确认分配给自己的物理卡号，填入下方的 `PPU_INDEX`。脚本会读取这张卡的 UUID 和 PCI 地址，再核对 HGGC 是否只看得到一张卡、逻辑卡 0 的 PCI 地址是否与选定的物理卡一致。如果编号映射不一致或卡被占用，脚本会在推理前退出。使用 `--dry-run` 时只打印命令，不检查设备。
 
 本例使用显存容量为 96 GiB 的 PPU。将 `--expert-cache` 设为 15000 时，专家缓存实际占用约 37 GiB 显存。启动脚本要求设备至少有 40 GiB 空闲显存，部署时还需为模型加载和推理预留显存及主机内存。
 
 ```bash
 export PPU_INDEX="REPLACE_WITH_ASSIGNED_HOST_INDEX"
-export PPU_UUID="REPLACE_WITH_VERIFIED_GPU_UUID"
-export PPU_PCI="REPLACE_WITH_VERIFIED_PCI_ADDRESS"
-python tools/run_ppu_smoke.py \
+HGGC_VISIBLE_DEVICES="$PPU_INDEX" python tools/run_ppu_smoke.py \
   --sdk "$PPU_SDK" --engine build-ppu/strata \
   --pack packs/iq3_s --native "models/iq3_s/$MODEL-00001-of-00002.gguf" \
   --ple-gguf "models/iq3_s/$MODEL-00002-of-00002.gguf" \
+  --expert-profile data/expert-profile.bin \
   --tokens-file runs/input.tokens --log-dir runs/smoke-01 \
-  --physical-index "$PPU_INDEX" --uuid "$PPU_UUID" --pci "$PPU_PCI" --dry-run
-# 确认命令及设备范围后去掉 --dry-run；可选添加 --expert-profile /path/to/expert-profile.bin。
+  --dry-run
+# 确认命令及设备范围后去掉 --dry-run。
+```
+
+如需按 UUID 选卡，先根据 PPU-SMI 的输出填写以下变量，将上述命令中的 `HGGC_VISIBLE_DEVICES="$PPU_INDEX"` 改为 `HGGC_VISIBLE_DEVICES="$PPU_UUID"`，并追加 `--physical-index "$PPU_INDEX" --uuid "$PPU_UUID" --pci "$PPU_PCI"`。
+
+```bash
+export PPU_UUID="REPLACE_WITH_VERIFIED_GPU_UUID"
+# 四位域号和前补四个零的八位域号均可，例如 0000:24:00.0 和 00000000:24:00.0。
+export PPU_PCI="REPLACE_WITH_VERIFIED_PCI_ADDRESS"
 ```
 
 脚本执行一次短文本推理，参数为 `--max-context 4096 --max-new 16 --expert-cache 15000 --vram-reserve-mib 4096 --prefill 64 --spec 2 --greedy --stats`。本例不加载 MTP 附加权重或视觉模块，也不启动服务。脚本会保存命令、设备状态、标准输出、错误日志、退出码和进程耗时。
 
-请勿额外传入 `--gpu`，该参数会覆盖按 UUID 设置的可见范围。如果当前 Python 缺少 `ctypes`，可用 `--identity-python` 指定另一个解释器，仅用于核对设备身份。
+请勿额外传入 `--gpu`，该参数会覆盖 HGGC_VISIBLE_DEVICES 设置的可见范围。如果当前 Python 缺少 `ctypes`，可用 `--identity-python` 指定另一个解释器，仅用于核对设备身份。
 
 ### 5.3 解码结果
 ```bash
@@ -163,6 +177,7 @@ python3 tools/build_ppu.py --sdk "$PPU_SDK" --cmake-hgcc third_party/cmake-hgcc 
 
 ## 7. 常见问题
 
+- 设备版本信息：原生版 strata-device 显示的 13000 是 CUDA 接口兼容值。实际驱动版本请查看 PPU-SMI，运行库版本请核对所加载的 HGGC 库及其安装包。
 - HG 编译器不可用：检查 SDK 版本、bin 路径、模块目录、C++17 参数和工具链。
 - 找不到 MMQ 源：确认两套 third_party/ppu-mmq 目录仍完整，且 STRATA_GGML_DIR 对应第 2 节指定的源码版本。
 - 模型 pack 失败：核对两分片字节数与 SHA256、Python 依赖和磁盘空间，勿混用不同量化权重。
