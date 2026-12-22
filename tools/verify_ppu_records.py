@@ -27,6 +27,10 @@ def check(logs=None):
     verified = sum(r["classification"] == "已验证可用路径" for r in inventory)
     if len(inventory) != 146 or len(names) != 146 or "" in names or verified != 130:
         raise ValueError("Historical test inventory changed or contains duplicate names")
+    for row in inventory:
+        if row["classification"] == "已验证可用路径":
+            if not all(row.get(field, "").strip() for field in ("historical_note", "entry_type", "recheck_command")):
+                raise ValueError(f"Missing recheck instructions: {row['upstream_test']}")
     print("Inventory: 146 distinct historical entries, 130 verified paths (not a test rerun).")
     for name, (count, sha) in INPUTS.items():
         data = (ROOT / "tokens" / (name + ".tokens")).read_bytes()
@@ -54,10 +58,7 @@ def check(logs=None):
             long_ids.add(tuple(ids))
         if logs:
             log = (logs / f"{arm}-{repeat}.stdout").read_text(encoding="utf8")
-            matches = re.findall(r"^[ \t]*output[ \t]*:[ \t]*([0-9 ,\t]+)\s*$", log, re.M)
-            if len(matches) != 1:
-                raise ValueError(f"Expected one output line: {k}")
-            actual = list(map(int, matches[0].replace(",", " ").split()))
+            actual = parse_output(log, str(k))
             for i, (a, b) in enumerate(zip_longest(ids, actual), 1):
                 if a != b:
                     raise ValueError(f"{k} token {i}: recorded {a}, replay {b}")
@@ -68,10 +69,38 @@ def check(logs=None):
         print("All 16 replay logs match.")
 
 
+def parse_output(log, label):
+    matches = re.findall(r"^[ \t]*output[ \t]*:[ \t]*([0-9 ,\t]+)$", log, re.M)
+    if len(matches) != 1:
+        raise ValueError(f"Expected one output line: {label}")
+    ids = list(map(int, matches[0].replace(",", " ").split()))
+    if len(ids) != 64:
+        raise ValueError(f"{label}: expected 64 output tokens, got {len(ids)}")
+    return ids
+
+
+def check_long_replay(logs):
+    reference = parse_output(
+        (logs / "long-matched-0.stdout").read_text(encoding="utf8"), "long-matched-0"
+    )
+    for repeat in range(4):
+        for arm in ("long-matched", "long-chunk-only"):
+            label = f"{arm}-{repeat}"
+            ids = parse_output((logs / f"{label}.stdout").read_text(encoding="utf8"), label)
+            for position, (expected, actual) in enumerate(zip(reference, ids), 1):
+                if expected != actual:
+                    raise ValueError(f"{label} token {position}: first run {expected}, got {actual}")
+    print("All eight new long-prompt logs have identical 64-token outputs.")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--logs", type=Path)
+    parser.add_argument("--long-replay", type=Path, help="Compare eight new long-prompt logs with each other")
+    args = parser.parse_args()
     try:
-        check(parser.parse_args().logs)
+        check(args.logs)
+        if args.long_replay:
+            check_long_replay(args.long_replay)
     except (ValueError, OSError, KeyError) as error:
         raise SystemExit(str(error))

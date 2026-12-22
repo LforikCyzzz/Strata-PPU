@@ -27,7 +27,11 @@ The [source snapshot and checksum](RELEASE_SCOPE.md#tested-source-snapshot) iden
 
 ## Test inventory
 
-The [inventory](benchmarks/validation_inventory.csv) records 146 entries from the December 7, 2026 review. Filtering `classification` for `已验证可用路径` gives 130 entries, including synthetic cases and checks against separate reference builds. The other 16 include missing fixtures, unavailable hardware, and platform-specific tests. The review combined several builds and standalone programs. No single CTest run produced this count. The original command line for every entry is not available.
+The [inventory](benchmarks/validation_inventory.csv) records 146 entries from the December 7, 2026 review. Filtering `classification` for `已验证可用路径` gives 130 entries, including synthetic cases and checks against separate reference builds. The other 16 include missing fixtures, unavailable hardware, and platform-specific tests. The review combined several builds and standalone programs. No single CTest run produced this count. The inventory includes the historical outcome and a recheck command for each of the 130 entries. We matched 118 entries to names or executable targets in the archived CTest registration file. Four further tests depend on optional build settings. Eight programs run directly. The commands reconstruct how to check each path today. Some original invocations were not archived.
+
+Build the relevant executable first. For CTest cases use `ctest --test-dir build-check -N -V` to inspect registration, executable names and arguments. Use the Trellis build below for its three CPU cases. A filter may select multiple parameter combinations. Count the inventory row once. A skipped case or an empty selection provides no passing result. For device tests verify the assigned hardware first, including both devices for multi-card tests.
+
+The standalone commands use file variables. Set `NVFP4_EXPERTS` to the matching experts.bin, `BF16_SHARD` and `Q5_SHARD` to compatible projection shards, `PLE_Q5_GGUF` to a Q5 PLE table, and `PLE_FP8_GGUF` and `PLE_FP8_REFERENCE` to a matching FP8 table and reference file. These additional artifacts are separate from the IQ3_S text model.
 
 ### Linux recheck on ZW810E
 
@@ -124,6 +128,21 @@ HGGC_VISIBLE_DEVICES="${PPU_UUID:?set verified single-device UUID}" \
 The generator uses seed 7219. It writes a sparse test-only `dense.bin`, five consecutive inputs and their NumPy references for seven stages. Never use this file for inference. The C++ test also checks the reference against its scalar implementation. In the ZW810E recheck, the largest relative L1 error in the final block output across five positions was 0.003702 (limit 0.01). The largest intermediate error was 0.01158 in the normalized key. The final-output limit does not apply to that intermediate. Truncating the reference output triggered a preflight error before device execution.
 
 The original ggml captures are unavailable. To use other captures, specify their directory and matching dense pack separately. With no fixtures, CMake disables this test.
+
+### Rebuilding the PLE reference with ggml
+
+Use the five-step input generated above. This independent CPU graph reads the same synthetic weights and computes seven intermediate and final tensors with ggml. It reconstructs the reference calculation on new inputs. The original capture files remain unavailable.
+
+```bash
+c++ -std=c++17 -O2 tools/ple_ggml_reference.cpp -I../llama.cpp-pinned/ggml/include \
+  -Lbuild-check/ggml/src -lggml-cpu -lggml-base -lpthread -lm -o build-check/ple_reference
+build-check/ple_reference "$PLE_TEST/ple_in.bin" "$PLE_TEST/ggml.bin"
+HGGC_VISIBLE_DEVICES="${PPU_UUID:?set verified single-device UUID}" \
+  build-check/ple_parity --selftest --gguf "$STRATA_PLE_GGUF" --pack "$PLE_TEST" \
+    --in "$PLE_TEST/ple_in.bin" --out "$PLE_TEST/ggml.bin"
+```
+
+On the ZW810E, the five-step PLE self-test passed against this regenerated ggml output. The largest relative L1 error in the final block output was 0.003702. Across the seven stages and five positions, the largest relative L1 difference between the ggml and NumPy references was 2.50 × 10⁻⁷.
 
 ### Checking the historical records
 

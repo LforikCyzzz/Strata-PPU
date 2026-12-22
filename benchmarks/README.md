@@ -75,3 +75,16 @@ Run from the repository root after [building the engine and verifying the profil
 ```
 
 Repeat 0 is the warm-up. [Recorded output IDs](tokens/outputs.jsonl) join to [the timing CSV](performance_runs.csv) by `cohort`, `arm` and `repeat`. Run `python3 tools/verify_ppu_records.py` to check the input hashes, output hashes and long-prompt sequences without a PPU. Pass `--logs DIR` to compare new logs with these historical outputs. A mismatch reports the first different token.
+
+To test whether both chunk sizes agree within a fresh run, pass `--long-replay DIR`. This compares the eight new long-prompt logs with each other. Use `--logs DIR` to test whether the replay also matches the published token IDs.
+
+### Long-prompt replay on ZW810E
+
+We reran the archived native engine with the published 2,089-token input. Each of four rounds ran the 64-token chunk setting followed by the 2,048-token setting. Each run generated 64 tokens. We compared every position with the published long-prompt output and checked each output digest.
+
+| Prefill chunk limit | Runs including warm-up | Matching token positions |
+|---:|---:|---:|
+| 64 | 4 | 256 / 256 |
+| 2,048 | 4 | 256 / 256 |
+
+These results apply to the binary and prompt identified above. For a different prompt, use the within-run comparison to check consistency across repetitions.
